@@ -12,6 +12,15 @@ namespace IPhoneFotos;
 public sealed class ICloudView : Panel, ICloudWeb
 {
     const string Home = "https://www.icloud.com/photos/";
+    /// <summary>
+    /// Archivo de Apple sin código (JSON) en www.icloud.com, sin política que bloquee las consultas. Las consultas de la app (sesión, borrar, descargar)
+    /// se hacen desde aquí y no desde la web de Fotos: esa web, al cargarse en una ventana nueva sin «Mantener la
+    /// sesión iniciada», cierra ella misma la sesión guardada (borra el token). Solo se carga la web cuando el usuario
+    /// la abre o tiene que iniciar sesión.
+    /// </summary>
+    const string QuietPath = "/.well-known/apple-app-site-association";
+    const string Quiet = "https://www.icloud.com" + QuietPath;
+    bool webLogged;
     static readonly Color Bar = Color.FromArgb(0x16, 0x17, 0x1B), Fg = Color.FromArgb(0xEC, 0xED, 0xF0),
         Dim = Color.FromArgb(0x9B, 0xA1, 0xAB), Accent = Color.FromArgb(0x0A, 0x84, 0xFF);
 
@@ -83,6 +92,20 @@ public sealed class ICloudView : Panel, ICloudWeb
         BringToFront();
         SetStatus("Fotos de iCloud. Lo que borres o cambies aquí cambia en iCloud y en todos tus dispositivos. Lo que descargues irá a tu carpeta, ordenado por fecha.");
         await EnsureAsync(env);
+        OpenWeb();
+    }
+
+    /// <summary>Carga la web de Fotos de iCloud si la ventana está en la página de consultas (o fuera de Apple).</summary>
+    void OpenWeb()
+    {
+        var core = wv.CoreWebView2;
+        if (core == null) return;
+        if (Uri.TryCreate(core.Source, UriKind.Absolute, out var u) && u.Host == "www.icloud.com" && u.AbsolutePath != QuietPath) return;
+        core.Navigate(Home);
+        if (webLogged) return;
+        webLogged = true;
+        // Para el registro: si la web de Apple cierra la sesión guardada al cargarse, aquí se ve.
+        _ = Task.Delay(8000).ContinueWith(_ => BeginInvoke(async () => { try { log("iCloud tras abrir la web: " + await CookieSummaryAsync()); } catch { } }));
     }
 
     /// <summary>Entorno de WebView2 de la app (lo pone la ventana al arrancar la interfaz).</summary>
@@ -96,7 +119,7 @@ public sealed class ICloudView : Panel, ICloudWeb
         Visible = true;
         BringToFront();
         SetStatus(text);
-        if (Env != null) await EnsureAsync(Env);
+        if (Env != null) { await EnsureAsync(Env); OpenWeb(); }
     }
 
     public void HideLogin() { if (Visible) Back?.Invoke(); }
@@ -109,7 +132,7 @@ public sealed class ICloudView : Panel, ICloudWeb
         await EnsureAsync(Env);
         var core = wv.CoreWebView2;
         await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllSite);
-        core.Navigate(Home);
+        core.Navigate(Visible ? Home : Quiet);
     }
 
     /// <summary>Cuánto se guarda la sesión en este ordenador (Apple la puede cortar antes; entonces se pide entrar).</summary>
@@ -176,7 +199,7 @@ public sealed class ICloudView : Panel, ICloudWeb
         core.DownloadStarting += OnDownload;
         core.NavigationCompleted += (_, _) => loaded.TrySetResult();
         try { log("iCloud al abrir: " + await CookieSummaryAsync()); } catch { }
-        core.Navigate(Home);
+        core.Navigate(Visible ? Home : Quiet);
         await loaded.Task;
     }
 
@@ -194,7 +217,7 @@ public sealed class ICloudView : Panel, ICloudWeb
             var tcs = new TaskCompletionSource();
             void Done(object? s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Done; tcs.TrySetResult(); }
             core.NavigationCompleted += Done;
-            core.Navigate(Home);
+            core.Navigate(Quiet);
             await Task.WhenAny(tcs.Task, Task.Delay(20000));
         }
         var arg = System.Text.Json.JsonSerializer.Serialize(new { expression = js, awaitPromise = true, returnByValue = true });

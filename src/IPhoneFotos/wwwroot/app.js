@@ -817,6 +817,7 @@ function updateHeader() {
     }
     if (s.state === 'locked') bits.push('Esperando permiso');
     else if (s.lastSync) bits.push(`Última descarga ${ago(s.lastSync)}`);
+    else if (connected && s.firstSeen && Date.now() - s.firstSeen > 10 * 60000) bits.push('Aún sin descargas');
     else if (connected) bits.push(isMac() ? 'Primera vez en este Mac' : 'Primera vez en este PC');
     sub = bits.join('<span style="opacity:.4">·</span>');
   }

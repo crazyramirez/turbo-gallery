@@ -15,6 +15,10 @@ import Cocoa
 import WebKit
 
 let home = URL(string: "https://www.icloud.com/photos/")!
+// Archivo de Apple sin código (JSON, sin CSP) en www.icloud.com: las consultas de la app se hacen desde aquí. La web de Fotos, al
+// cargarse en una ventana nueva sin «Mantener la sesión iniciada», cierra ella misma la sesión guardada; solo se
+// carga cuando el usuario abre la ventana de iCloud o tiene que iniciar sesión.
+let quiet = URL(string: "https://www.icloud.com/.well-known/apple-app-site-association")!
 // Carpeta de paso para lo que se baje desde la web (la app lo coloca luego por fecha).
 let staging = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : NSTemporaryDirectory()
 
@@ -81,7 +85,7 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         window.delegate = self
         window.center()
 
-        web.load(URLRequest(url: home))
+        web.load(URLRequest(url: quiet))
         readCommands()
         send(["event": "ready"])
     }
@@ -164,7 +168,7 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             }
         case "show":
             label.stringValue = msg["text"] as? String ?? ""
-            if !allowed(web.url) { load() }
+            if !allowed(web.url) || web.url?.path == quiet.path { load(home) }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             reply(id, ["ok": true])
@@ -177,7 +181,7 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         case "clear":
             let store = WKWebsiteDataStore.default()
             store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
-                self.load()
+                self.load(self.window.isVisible ? home : quiet)
                 self.reply(id, ["ok": true])
             }
         case "persist":
@@ -208,9 +212,9 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         }
     }
 
-    func load() {
+    func load(_ url: URL = quiet) {
         loaded = false
-        web.load(URLRequest(url: home))
+        web.load(URLRequest(url: url))
     }
 
     /// Las consultas van desde www.icloud.com (mismo origen que la web de Apple).
