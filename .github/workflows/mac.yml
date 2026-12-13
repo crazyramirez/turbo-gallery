@@ -103,8 +103,6 @@ jobs:
       - name: Comprimir
         run: |
           cd out && ditto -c -k --keepParent "Turbo Gallery.app" "TurboGallery-mac-${{ matrix.arch }}.zip"
-          # Copia con el nombre antiguo: las versiones de antes del cambio de nombre buscan este archivo para actualizarse.
-          cp "TurboGallery-mac-${{ matrix.arch }}.zip" "iPhoneFotos-mac-${{ matrix.arch }}.zip"
           shasum -a 256 *.zip
 
       - uses: actions/upload-artifact@v4
@@ -116,7 +114,7 @@ jobs:
         if: steps.v.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ steps.v.outputs.tag }}" "out/TurboGallery-mac-${{ matrix.arch }}.zip" "out/iPhoneFotos-mac-${{ matrix.arch }}.zip" --clobber -R "${{ github.repository }}"
+        run: gh release upload "${{ steps.v.outputs.tag }}" "out/TurboGallery-mac-${{ matrix.arch }}.zip" --clobber -R "${{ github.repository }}"
 
   # Al publicar una release (y con sus .zip de Mac ya subidos): borra las releases anteriores y sus etiquetas,
   # para que solo quede la última. La app se actualiza siempre desde «latest».
