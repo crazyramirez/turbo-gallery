@@ -74,6 +74,7 @@ const dayKey = (t) => { const d = new Date(t); return d.getFullYear() * 10000 + 
 const S = {
   settings: { tile: 150, range: '1m', type: 'all', hideDone: false, sort: 'desc', layout: 'ym', naming: 'orig', heic: 'keep', live: true, autoStart: true, openWhenDone: false, tipDismissed: false, theme: 'auto', customFrom: '', customTo: '', dest: '' },
   status: { state: '' },
+  busy: new Set(),   // fotos que se están borrando ahora
   map: new Map(),
   all: [],
   view: [],
@@ -381,7 +382,7 @@ function tileEl() {
   const t = el('div', 'tile');
   t.innerHTML = `<div class="ph"></div><img alt="" decoding="async" draggable="false"><span class="chk">${icon('i-check')}</span>` +
     `<span class="badge b-cloud" title="En iCloud (no está en el iPhone)">${icon('i-cloud')}</span><span class="badge b-live" title="Live Photo">${icon('i-live')}</span><span class="badge b-vid">${icon('i-play')}<span></span></span><span class="b-fav" title="Favorita en el iPhone">${icon('i-heart')}</span>` +
-    `<span class="badge b-dl" title="Ya está en el PC">${icon('i-check')}</span><button class="zbtn" title="Ver en grande">${icon('i-expand')}</button>`;
+    `<span class="badge b-dl" title="Ya está en el PC">${icon('i-check')}</span><button class="zbtn" title="Ver en grande">${icon('i-expand')}</button><span class="t-busy"></span>`;
   const img = t.children[1];
   img.addEventListener('load', () => t.classList.add('loaded'));
   img.addEventListener('error', () => { if (img.getAttribute('src')) { t.classList.add('fail'); } });
@@ -497,6 +498,7 @@ function fillTile(t, it, i) {
   t.classList.toggle('cloud', it.src === 'c' || isIc(it));
   t.classList.toggle('fav', !!it.fv);
   t.classList.toggle('dl', !!it.dl);
+  t.classList.toggle('busy', S.busy.has(it.id));
 }
 
 function refreshTile(id) {
@@ -867,40 +869,158 @@ function ask(title, text, yes) {
 async function deleteItems(list, fromLb) {
   list = list.filter(canManage);
   if (!list.length) return;
+  if (MG.running) { toast('Espera a que termine lo que está en marcha.'); return; }
   const n = list.length, one = n === 1;
   const ok = await ask(one ? '¿Borrar esta foto?' : `¿Borrar ${nf.format(n)} fotos?`,
     `${one ? 'Irá' : 'Irán'} a «Eliminado recientemente» de iCloud y ${one ? 'desaparecerá' : 'desaparecerán'} del iPhone y de tus otros dispositivos. Podrás ${one ? 'recuperarla' : 'recuperarlas'} durante 30 días: aquí con «Deshacer» o en la app Fotos.`,
     one ? 'Borrar' : `Borrar ${nf.format(n)}`);
   if (!ok) return;
   pendingDel = fromLb ? { lbId: list[0].id, idx: LB.idx } : null;
-  toast(one ? 'Borrando…' : `Borrando ${nf.format(n)}…`);
+  MG.lastDel = list.map((i) => i.id);
+  for (const it of list) S.busy.add(it.id);
+  render();
+  mgStart('delete', list);
   api.send('manage', { action: 'delete', ids: list.map((i) => i.id) });
 }
 function favItems(list) {
   list = list.filter(canManage);
   if (!list.length) return;
+  if (MG.running) { toast('Espera a que termine lo que está en marcha.'); return; }
   const on = !list.every((i) => i.fv);
   for (const it of list) it.fv = on;   // al instante; si falla, se corrige con la respuesta
   render(); if (!lb.hidden) openLbMeta();
+  if (list.length >= 10) mgStart(on ? 'fav' : 'unfav', list); else MG.running = true;
   api.send('manage', { action: on ? 'fav' : 'unfav', ids: list.map((i) => i.id) });
+}
+function undoDelete() {
+  if (MG.running) return;
+  mgStart('undelete', MG.lastDel.map((id) => ({ id })));
+  api.send('manage', { action: 'undelete', ids: [] });
 }
 function selectedItems() { return S.view.filter((i) => S.sel.has(i.id)); }
 $('#btnDel').addEventListener('click', () => deleteItems(selectedItems(), false));
 $('#btnFav').addEventListener('click', () => favItems(selectedItems()));
 $('#lbDel').addEventListener('click', () => { const it = S.view[LB.idx]; if (it) deleteItems([it], true); });
 $('#lbFav').addEventListener('click', () => { const it = S.view[LB.idx]; if (it) favItems([it]); });
-function managed(m) {
-  const n = m.ok || 0;
-  if (m.action === 'delete') {
-    if (n) toast(`${n === 1 ? 'Borrada' : nf.format(n) + ' borradas'}: en «Eliminado recientemente» de iCloud.`, 'ok', [['Deshacer', () => api.send('manage', { action: 'undelete', ids: [] })]]);
-    if (pendingDel && !lb.hidden && n) setTimeout(() => { const i = Math.min(pendingDel.idx, S.view.length - 1); pendingDel = null; i >= 0 ? openLb(i) : closeLb(); }, 250);
-  } else if (m.action === 'undelete') {
-    if (n) toast(`${n === 1 ? 'Recuperada' : nf.format(n) + ' recuperadas'}.`, 'ok');
-  } else if (m.action === 'fav' || m.action === 'unfav') {
-    if (!n || m.failed) api.send('rescan', {});   // vuelve al estado real
+
+// Panel de progreso: fases find (buscar en la fototeca) → login (conectar con iCloud) → run (n de total) → ok | err.
+const MG = { running: false, action: '', total: 0, done: 0, thumbs: [], ti: 0, tRun: 0, hideT: 0, lastDel: [] };
+const mg = $('#mg');
+const MG_TXT = {
+  delete:   { run: (n) => n === 1 ? 'Borrando la foto' : `Borrando ${nf.format(n)} fotos`, sub: 'Moviéndolas a «Eliminado recientemente» de iCloud',
+              ok: (n) => n === 1 ? 'Foto borrada' : `${nf.format(n)} fotos borradas`, okSub: 'Están en «Eliminado recientemente»: 30 días para recuperarlas.' },
+  undelete: { run: (n) => n === 1 ? 'Recuperando la foto' : `Recuperando ${nf.format(n)} fotos`, sub: 'Devolviéndolas a tu fototeca',
+              ok: (n) => n === 1 ? 'Foto recuperada' : `${nf.format(n)} fotos recuperadas`, okSub: 'Vuelven a estar en el iPhone y en iCloud.' },
+  fav:      { run: (n) => `Marcando ${nf.format(n)} favoritas`, sub: 'Guardando el cambio en iCloud',
+              ok: (n) => `${nf.format(n)} ${n === 1 ? 'favorita marcada' : 'favoritas marcadas'}`, okSub: 'Lo verás también en el iPhone.' },
+  unfav:    { run: (n) => `Quitando ${nf.format(n)} favoritas`, sub: 'Guardando el cambio en iCloud',
+              ok: (n) => `${nf.format(n)} ${n === 1 ? 'favorita quitada' : 'favoritas quitadas'}`, okSub: 'Lo verás también en el iPhone.' },
+};
+const hasThumb = (id) => id && (S.thumbs.has(id) || S.hq.has(id));
+function mgCard(id) {
+  const c = el('div', 'mg-card');
+  if (hasThumb(id)) c.style.backgroundImage = `url("${thumbSrc(id)}")`;
+  return c;
+}
+function mgPlace() {   // justo encima de la barra de abajo (o abajo del todo en el visor)
+  const bar = $('#bar'), r = bar && lb.hidden ? bar.getBoundingClientRect() : null;
+  mg.style.bottom = (r && r.height ? Math.max(24, innerHeight - r.top + 12) : 28) + 'px';
+}
+addEventListener('resize', () => { if (!mg.hidden) mgPlace(); });
+function mgStart(action, list) {
+  clearTimeout(MG.hideT);
+  Object.assign(MG, { running: true, action, total: list.length, done: 0, tRun: 0, ti: 0,
+    thumbs: list.map((i) => i.id).filter(hasThumb) });
+  const st = $('#mgStack'); st.innerHTML = '';
+  for (let k = 0; k < Math.min(3, Math.max(1, MG.thumbs.length)); k++) st.prepend(mgCard(MG.thumbs[MG.ti++]));
+  mg.classList.remove('out'); mg.hidden = false; mg.dataset.action = action;
+  $('#mgActs').innerHTML = ''; $('#mgFill').style.width = '0%';
+  mgPhase('find');
+}
+function mgPhase(phase, done = 0, total = 0) {
+  if (mg.hidden || !MG.running) return;
+  mgPlace();
+  const T = MG_TXT[MG.action];
+  if (total) MG.total = total;
+  mg.dataset.state = phase;
+  $('#mgTitle').textContent = T.run(MG.total);
+  if (phase === 'find') { $('#mgSub').textContent = 'Buscando las fotos en tu fototeca…'; $('#mgCount').textContent = ''; }
+  else if (phase === 'login') { $('#mgSub').textContent = 'Conectando con iCloud…'; $('#mgCount').textContent = ''; }
+  else if (phase === 'run') {
+    if (!MG.tRun) MG.tRun = Date.now();
+    const prev = MG.done; MG.done = done;
+    const pct = MG.total ? Math.round(done / MG.total * 100) : 0;
+    $('#mgFill').style.width = Math.max(3, pct) + '%';
+    $('#mgCount').textContent = MG.total > 1 ? `${nf.format(done)} de ${nf.format(MG.total)} · ${pct} %` : '';
+    let eta = '';
+    if (done > 0 && done < MG.total) {
+      const left = (Date.now() - MG.tRun) / done * (MG.total - done) / 1000;
+      eta = left < 5 ? 'casi está' : left < 60 ? `quedan unos ${Math.ceil(left / 5) * 5} s` : `quedan unos ${Math.ceil(left / 60)} min`;
+    }
+    $('#mgSub').innerHTML = `${T.sub}${eta ? ` <span class="dim">· ${eta}</span>` : ''}`;
+    if (done > prev) mgFlick();
   }
+}
+function mgFlick() {   // la foto de delante «cae» y entra la siguiente
+  const st = $('#mgStack'), front = st.lastElementChild;
+  if (!front || front.classList.contains('drop')) return;
+  front.classList.add('drop');
+  setTimeout(() => {
+    front.remove();
+    if (MG.running && MG.done < MG.total) st.prepend(mgCard(MG.thumbs.length ? MG.thumbs[MG.ti++ % MG.thumbs.length] : null));
+  }, 420);
+}
+function mgEnd(ok, title, sub, acts = [], wait = 6500) {
+  MG.running = false;
+  if (mg.hidden) return;
+  if (ok) $('#mgFill').style.width = '100%';
+  setTimeout(() => {   // deja ver la barra llena un instante
+    mg.dataset.state = ok ? 'ok' : 'err';
+    $('#mgTitle').textContent = title; $('#mgSub').textContent = sub; $('#mgCount').textContent = '';
+    const a = $('#mgActs'); a.innerHTML = '';
+    for (const [label, fn] of acts) { const b = el('button', 'link', label); b.onclick = () => { mgHide(true); fn(); }; a.appendChild(b); }
+    const x = el('button', 'mg-x', icon('i-x')); x.title = 'Cerrar'; x.onclick = () => mgHide(); a.appendChild(x);
+    mgArm(wait);
+  }, ok ? 350 : 0);
+}
+function mgArm(wait) { clearTimeout(MG.hideT); MG.hideT = setTimeout(mgHide, wait); }
+mg.addEventListener('mouseenter', () => { if (!MG.running) clearTimeout(MG.hideT); });
+mg.addEventListener('mouseleave', () => { if (!MG.running && !mg.hidden && (mg.dataset.state === 'ok' || mg.dataset.state === 'err')) mgArm(3500); });
+function mgHide(now) {
+  clearTimeout(MG.hideT);
+  if (mg.hidden || MG.running) return;
+  if (now) { mg.hidden = true; return; }
+  mg.classList.add('out');
+  setTimeout(() => { if (!MG.running) { mg.hidden = true; mg.classList.remove('out'); } }, 280);
+}
+function mgClearBusy() { if (S.busy.size) { S.busy.clear(); render(); } }
+
+function managed(m) {
+  const n = m.ok || 0, T = MG_TXT[m.action];
+  const miss = m.missing ? ` ${nf.format(m.missing)} ${m.missing === 1 ? 'no está' : 'no están'} aún en iCloud: no se ${m.missing === 1 ? 'ha' : 'han'} tocado.` : '';
+  if (m.action === 'delete') {
+    mgClearBusy();
+    if (n) {
+      mgEnd(true, T.ok(n), (m.failed ? `${nf.format(m.failed)} no se pudieron borrar. ` : '') + T.okSub + miss, [['Deshacer', undoDelete]], m.failed || miss ? 10000 : 6500);
+      if (pendingDel && !lb.hidden) setTimeout(() => { const i = Math.min(pendingDel.idx, S.view.length - 1); pendingDel = null; i >= 0 ? openLb(i) : closeLb(); }, 250);
+    } else mgEnd(false, 'No se ha borrado nada', (m.error || 'iCloud no respondió.') + miss, [], 10000);
+    return;
+  }
+  if (m.action === 'undelete') {
+    if (n) mgEnd(true, T.ok(n), (m.failed ? `${nf.format(m.failed)} no se pudieron recuperar. ` : '') + T.okSub, [], 5000);
+    else mgEnd(false, 'No se ha recuperado nada', m.error || 'iCloud no respondió.', [], 10000);
+    return;
+  }
+  // favoritas
+  if (!n || m.failed) api.send('rescan', {});   // vuelve al estado real
+  if (!mg.hidden && MG.running && MG.action === m.action) {
+    if (n) mgEnd(true, T.ok(n), (m.failed ? `${nf.format(m.failed)} no se pudieron cambiar. ` : '') + T.okSub + miss, [], 4500);
+    else mgEnd(false, 'No se ha cambiado nada', (m.error || 'iCloud no respondió.') + miss, [], 10000);
+    return;
+  }
+  MG.running = false;
   if (m.error) toast(m.error + (m.missing ? ` (${nf.format(m.missing)} sin iCloud)` : ''), 'err');
-  else if (m.missing) toast(`${nf.format(m.missing)} ${m.missing === 1 ? 'no está' : 'no están'} aún en iCloud: no se ${m.missing === 1 ? 'ha' : 'han'} tocado.`, 'err');
+  else if (miss) toast(miss.trim(), 'err');
 }
 
 // ---------------- cuenta de iCloud ----------------
@@ -1100,6 +1220,7 @@ api.on((m) => {
     case 'update': showUpdate(m); break;
     case 'icloudAcct': showAcct(m); break;
     case 'managed': managed(m); break;
+    case 'manageProg': if (MG.running && MG.action === m.action) mgPhase(m.phase, m.done, m.total); break;
     case 'init':
       Object.assign(S.settings, m.settings || {});
       applyPlatform(m.platform);

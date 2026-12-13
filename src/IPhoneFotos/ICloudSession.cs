@@ -71,12 +71,15 @@ public sealed class ICloudSession(ICloudWeb web)
     }
 
     /// <summary>Cambia campos de fotos (isDeleted, isFavorite). Devuelve id → "ok" o el error de iCloud.</summary>
-    public async Task<Dictionary<string, string>> ModifyAsync(List<string> guids, string field, int value)
+    /// <summary>progress recibe cuántas van hechas (por tandas, para poder enseñar el avance).</summary>
+    public async Task<Dictionary<string, string>> ModifyAsync(List<string> guids, string field, int value, Action<int>? progress = null)
     {
         if (field is not ("isDeleted" or "isFavorite")) throw new ArgumentException(field);
         var result = new Dictionary<string, string>();
         await web.EnsureAsync();
-        foreach (var chunk in guids.Chunk(100))
+        // Tandas pequeñas al principio del rango para que la barra avance con soltura; máximo 100 por llamada.
+        var size = Math.Clamp(guids.Count / 20, 10, 100);
+        foreach (var chunk in guids.Chunk(size))
         {
             var js = Js.Modify.Replace("__GUIDS__", JsonSerializer.Serialize(chunk))
                 .Replace("__FIELDS__", JsonSerializer.Serialize(new Dictionary<string, object> { [field] = new { value } }));
@@ -85,10 +88,12 @@ public sealed class ICloudSession(ICloudWeb web)
             {
                 string err = v is { ValueKind: JsonValueKind.Object } e && e.TryGetProperty("err", out var x) ? x.ToString() : "sin respuesta";
                 foreach (var g in chunk) result[g] = err;
+                progress?.Invoke(result.Count);
                 continue;
             }
             foreach (var p in o.GetProperty("items").EnumerateObject()) result[p.Name] = p.Value.GetString() ?? "?";
             foreach (var g in chunk) result.TryAdd(g, "no encontrada en iCloud");
+            progress?.Invoke(result.Count);
         }
         return result;
     }

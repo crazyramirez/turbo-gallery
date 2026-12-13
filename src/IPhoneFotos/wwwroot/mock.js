@@ -140,12 +140,25 @@ window.MockBackend = {
           case 'icloudState': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: demo ? 'ok' : 'login', name: 'Ana García', email: 'ana@icloud.com' }), 500); break;
           case 'icloudLogin': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: 'ok', name: 'Ana García', email: 'ana@icloud.com' }), 900); break;
           case 'manage': {
+            // Simula las fases reales: buscar → conectar → tandas de 10 (~350 ms cada una) → resultado.
             const ids = data.ids || [];
-            setTimeout(() => {
-              if (data.action === 'delete') { mockDeleted = items.filter((i) => ids.includes(i.id)); emit({ type: 'remove', ids }); emit({ type: 'managed', action: 'delete', ok: ids.length }); }
-              else if (data.action === 'undelete') { emit({ type: 'items', reset: false, items: mockDeleted }); emit({ type: 'managed', action: 'undelete', ok: mockDeleted.length }); mockDeleted = []; }
-              else { for (const it of items) if (ids.includes(it.id)) it.fv = data.action === 'fav'; emit({ type: 'managed', action: data.action, ok: ids.length }); }
-            }, 600);
+            const list = data.action === 'undelete' ? mockDeleted.map((i) => i.id) : ids;
+            const total = list.length, a = data.action, step = Math.max(10, Math.round(total / 20));
+            const finish = () => {
+              if (a === 'delete') { mockDeleted = items.filter((i) => ids.includes(i.id)); emit({ type: 'remove', ids }); emit({ type: 'managed', action: a, ok: total }); }
+              else if (a === 'undelete') { emit({ type: 'items', reset: false, items: mockDeleted }); emit({ type: 'managed', action: a, ok: total }); mockDeleted = []; }
+              else { for (const it of items) if (ids.includes(it.id)) it.fv = a === 'fav'; emit({ type: 'managed', action: a, ok: total }); }
+            };
+            if (a !== 'undelete') emit({ type: 'manageProg', action: a, phase: 'find', done: 0, total });
+            setTimeout(() => emit({ type: 'manageProg', action: a, phase: 'login', done: 0, total }), 500);
+            let done = 0;
+            const tick = () => {
+              emit({ type: 'manageProg', action: a, phase: 'run', done, total });
+              if (done >= total) return setTimeout(finish, 200);
+              done = Math.min(total, done + step);
+              setTimeout(tick, 350 + rnd() * 250);
+            };
+            setTimeout(tick, 1100);
             break;
           }
           case 'icloudLogout': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: 'login' }), 700); break;
@@ -155,8 +168,8 @@ window.MockBackend = {
             let pct = 0;
             const tick = setInterval(() => {
               pct += 25;
-              if (pct > 100) { clearInterval(tick); emit({ type: 'update', state: 'ready', current: cur, version: '1.7.0' }); }
-              else emit({ type: 'update', state: 'downloading', current: cur, version: '1.7.0', pct });
+              if (pct > 100) { clearInterval(tick); emit({ type: 'update', state: 'ready', current: cur, version: '1.7.1' }); }
+              else emit({ type: 'update', state: 'downloading', current: cur, version: '1.7.1', pct });
             }, 300);
             break;
           }

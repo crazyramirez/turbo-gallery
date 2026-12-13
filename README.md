@@ -19,6 +19,10 @@
     <td><img src="docs/screenshots/viewer.jpg" alt="Visor / Viewer"><br><sub>Visor a pantalla completa · Full-screen viewer</sub></td>
     <td><img src="docs/screenshots/connect.jpg" alt="Conecta tu iPhone / Connect your iPhone"><br><sub>Primer uso · First run</sub></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/ask.jpg" alt="Borrar fotos / Delete photos"><br><sub>Borrar con confirmación · Delete with confirmation</sub></td>
+    <td><img src="docs/screenshots/manage.jpg" alt="Borrando con progreso / Deleting with progress"><br><sub>Borrado en directo · Live delete progress</sub></td>
+  </tr>
 </table>
 
 <p align="center"><sub>Fotos de ejemplo generadas por IA · Sample photos are AI-generated</sub></p>
@@ -54,7 +58,7 @@ La app se queda junto al reloj y **se abre sola al conectar el iPhone** (se pued
 - **No duplica:** recuerda lo descargado de cada iPhone (aunque muevas las fotos de carpeta) y salta lo que ya está en el destino.
 - **Cada iPhone recuerda su carpeta** de guardado, su última descarga y su estado.
 - **Live Photos** (vídeo junto a la foto, opcional) y **fotos editadas** en el iPhone: se ve una sola, la editada, y si quieres se guarda también la original.
-- **Gestionar:** borra fotos (del iPhone o de iCloud: van a «Eliminado recientemente», con **Deshacer**) y marca o quita favoritas desde la propia app, sola o en grupo (tecla Supr). Con Fotos de iCloud, el iPhone e iCloud son la misma fototeca: el cambio llega a todos tus dispositivos. El botón **iCloud** de la barra lateral abre Fotos de iCloud con tu cuenta para lo demás (editar, álbumes).
+- **Gestionar:** borra fotos (del iPhone o de iCloud: van a «Eliminado recientemente», con **Deshacer**) y marca o quita favoritas desde la propia app, sola o en grupo (tecla Supr). Mientras trabaja, un panel enseña en directo qué está haciendo (buscar las fotos, conectar con iCloud, cuántas van, el porcentaje y el tiempo que queda) y las fotos afectadas se marcan en la cuadrícula; al acabar ofrece **Deshacer** ahí mismo. Con Fotos de iCloud, el iPhone e iCloud son la misma fototeca: el cambio llega a todos tus dispositivos. El botón **iCloud** de la barra lateral abre Fotos de iCloud con tu cuenta para lo demás (editar, álbumes).
 - **Carpeta de iCloud para Windows (opcional):** si ya usas esa app, sus fotos aparecen en la misma cuadrícula. No hace falta para bajar de iCloud.
 - Carpetas por año/mes/día, nombre original o por fecha, HEIC original, JPG o los dos.
 
@@ -93,7 +97,7 @@ The app lives in the system tray and **opens by itself when the iPhone is plugge
 - **No duplicates:** remembers what was downloaded from each iPhone (even if you move the files) and skips what is already in the destination.
 - **Each iPhone remembers its own destination folder**, last download and status.
 - **Live Photos** (video next to the photo, optional) and **photos edited on the iPhone**: only the edited one is shown, optionally saving the original too.
-- **Manage:** delete photos (on the iPhone or iCloud-only: they go to Recently Deleted, with **Undo**) and favorite or unfavorite them from the app, one or many (Delete key). With iCloud Photos the iPhone and iCloud are one library, so the change reaches all your devices. The **iCloud** sidebar button opens iCloud Photos with your account for anything else (editing, albums).
+- **Manage:** delete photos (on the iPhone or iCloud-only: they go to Recently Deleted, with **Undo**) and favorite or unfavorite them from the app, one or many (Delete key). While it works, a panel shows live what it is doing (finding the photos, connecting to iCloud, how many are done, percentage and time left) and the affected photos are marked in the grid; when it finishes, **Undo** is right there. With iCloud Photos the iPhone and iCloud are one library, so the change reaches all your devices. The **iCloud** sidebar button opens iCloud Photos with your account for anything else (editing, albums).
 - **iCloud for Windows folder (optional):** if you already use that app, its photos show up in the same grid. Not needed to download from iCloud.
 - Folders by year/month/day, original or date-based names, original HEIC, JPG or both.
 
