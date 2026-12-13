@@ -81,8 +81,27 @@ public sealed class ICloudView : Panel
     {
         Visible = true;
         BringToFront();
-        if (started) return;
+        SetStatus("Elige fotos en iCloud y pulsa el botón de descargar: irán a tu carpeta, ordenadas por fecha.");
+        await EnsureAsync(env);
+    }
+
+    /// <summary>Para bajar fotos que solo están en iCloud: inicia sesión aquí y la descarga sigue sola.</summary>
+    public async Task ShowLoginAsync(CoreWebView2Environment env, int n)
+    {
+        Visible = true;
+        BringToFront();
+        SetStatus($"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola.");
+        await EnsureAsync(env);
+    }
+
+    readonly TaskCompletionSource loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Prepara iCloud.com (visible o no) con la sesión guardada de la app.</summary>
+    public async Task EnsureAsync(CoreWebView2Environment env)
+    {
+        if (started) { await loaded.Task; return; }
         started = true;
+        _ = wv.Handle;   // el WebView2 necesita su ventana aunque esté escondido
         await wv.EnsureCoreWebView2Async(env);
         var core = wv.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
@@ -98,7 +117,33 @@ public sealed class ICloudView : Panel
             if (!Allowed(e.Uri)) { e.Handled = true; OpenExternal(e.Uri); }
         };
         core.DownloadStarting += OnDownload;
+        core.NavigationCompleted += (_, _) => loaded.TrySetResult();
         core.Navigate(Home);
+        await loaded.Task;
+    }
+
+    /// <summary>
+    /// Ejecuta un script de la app en iCloud.com y espera su resultado (promesas incluidas). La página no puede
+    /// hablar con la app: es la app la que pregunta, con la sesión que el usuario abrió en la página de Apple.
+    /// </summary>
+    public async Task<System.Text.Json.JsonElement?> EvalAsync(string js)
+    {
+        var core = wv.CoreWebView2;
+        if (core == null) return null;
+        if (!Uri.TryCreate(core.Source, UriKind.Absolute, out var u) || u.Host != "www.icloud.com")
+        {
+            // Hace falta estar en www.icloud.com para hablar con iCloud (mismo origen que la web de Apple).
+            var tcs = new TaskCompletionSource();
+            void Done(object? s, CoreWebView2NavigationCompletedEventArgs e) { core.NavigationCompleted -= Done; tcs.TrySetResult(); }
+            core.NavigationCompleted += Done;
+            core.Navigate(Home);
+            await Task.WhenAny(tcs.Task, Task.Delay(20000));
+        }
+        var arg = System.Text.Json.JsonSerializer.Serialize(new { expression = js, awaitPromise = true, returnByValue = true });
+        var raw = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", arg);
+        using var doc = System.Text.Json.JsonDocument.Parse(raw);
+        if (doc.RootElement.TryGetProperty("exceptionDetails", out var ex)) { log("iCloud script: " + ex.GetRawText()[..Math.Min(300, ex.GetRawText().Length)]); return null; }
+        return doc.RootElement.GetProperty("result").TryGetProperty("value", out var v) ? v.Clone() : null;
     }
 
     static bool Allowed(string uri)

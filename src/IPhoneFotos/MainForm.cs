@@ -68,6 +68,8 @@ public sealed class MainForm : Form
         new Thread(() => { while (showEvent.WaitOne()) { if (IsDisposed) return; BeginInvoke(ShowMain); } }) { IsBackground = true }.Start();
 
         device = new DeviceService(PostFromDevice);
+        icloud = new ICloudSession(icloudView);
+        device.ResolveCloud = ResolveCloud;
         updater = new Updater(OnUpdate, () => (bool?)settings["autoUpdate"] ?? true);
         device.DeviceArrived += name => BeginInvoke(() =>
         {
@@ -92,7 +94,7 @@ public sealed class MainForm : Form
 
     DownloadOptions CurrentOptions() => new()
     {
-        Dest = (string?)settings["dest"] ?? Store.DefaultDest,
+        Dest = Store.TestDest ?? (string?)settings["dest"] ?? Store.DefaultDest,
         Layout = (string?)settings["layout"] ?? "ym",
         Naming = (string?)settings["naming"] ?? "orig",
         Live = (bool?)settings["live"] ?? true,
@@ -331,6 +333,56 @@ public sealed class MainForm : Form
 
     Updater updater = null!;
     bool updateNoticed;
+    readonly ICloudSession icloud;
+
+    /// <summary>Desde el hilo del iPhone: enlaces de iCloud de esas fotos (o null si no hay sesión).</summary>
+    Dictionary<string, CloudRes>? ResolveCloud(List<string> guids)
+    {
+        if (webEnv == null || IsDisposed) return null;
+        var tcs = new TaskCompletionSource<Dictionary<string, CloudRes>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            BeginInvoke(async () =>
+            {
+                try { tcs.TrySetResult(await icloud.LookupAsync(webEnv, guids)); }
+                catch (Exception ex) { Store.Log("iCloud: " + ex.Message); tcs.TrySetResult(null); }
+            });
+        }
+        catch { return null; }
+        return tcs.Task.Wait(120000) ? tcs.Task.Result : null;
+    }
+
+    /// <summary>
+    /// Descarga con fotos que solo están en iCloud: si la app no tiene sesión de iCloud, se abre la página de
+    /// Apple para iniciarla y, en cuanto está, la descarga empieza sola. Si se vuelve sin iniciarla, no se baja nada.
+    /// </summary>
+    async Task DownloadWithICloud(List<string> ids, int n)
+    {
+        if (webEnv == null) return;
+        var st = await icloud.StateAsync(webEnv);
+        if (st == "ok") { device.StartDownload(ids, CurrentOptions()); return; }
+        if (st == "noweb")
+        {
+            PostJson(new { type = "dl", phase = "error", msg = "Tu cuenta de iCloud no deja ver las fotos por web (Protección avanzada de datos). En el iPhone: Ajustes › tu nombre › iCloud › activa «Acceder a los datos de iCloud en la web»." });
+            return;
+        }
+        Store.Log($"iCloud: hace falta iniciar sesión para {n} fotos");
+        web.Visible = false;
+        await icloudView.ShowLoginAsync(webEnv, n);
+        while (icloudView.Visible)
+        {
+            await Task.Delay(2500);
+            if (!icloudView.Visible) break;
+            if (await icloud.StateAsync(webEnv) == "ok")
+            {
+                Store.Log("iCloud: sesión iniciada, empieza la descarga");
+                icloudView.Visible = false; web.Visible = true; web.Focus();
+                device.StartDownload(ids, CurrentOptions());
+                return;
+            }
+        }
+        PostJson(new { type = "dl", phase = "error", msg = $"Para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} que solo están")} en iCloud hace falta iniciar sesión en iCloud." });
+    }
 
     void OnUpdate(object msg)
     {
@@ -381,7 +433,12 @@ public sealed class MainForm : Form
                     device.SetWanted(Strings(m, "visible"), Strings(m, "ahead"), Strings(m, "hq"), Strings(m, "hqAhead"));
                     break;
                 case "download":
-                    device.StartDownload(Strings(m, "ids"), CurrentOptions());
+                    {
+                        var ids = Strings(m, "ids");
+                        int ic = m.TryGetProperty("ic", out var icv) && icv.ValueKind == JsonValueKind.Number ? icv.GetInt32() : 0;
+                        if (ic > 0) _ = DownloadWithICloud(ids, ic);
+                        else device.StartDownload(ids, CurrentOptions());
+                    }
                     break;
                 case "cancel": device.CancelDownload(); break;
                 case "preview":

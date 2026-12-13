@@ -157,7 +157,8 @@ public sealed partial class DeviceService : IDisposable
     public void StartDownload(List<string> ids, DownloadOptions opt) => Do(() =>
     {
         if (job != null) return;
-        var list = ids.Where(id => items.TryGetValue(id, out var x) && x.Src != "ic").ToList();   // lo de iCloud no baja por cable
+        // Lo que solo está en iCloud baja si la ventana sabe pedirlo a iCloud (sesión abierta en la app).
+        var list = ids.Where(id => items.TryGetValue(id, out var x) && (x.Src != "ic" || ResolveCloud != null)).ToList();
         long total = 0;
         foreach (var id in list)
         {
@@ -182,7 +183,7 @@ public sealed partial class DeviceService : IDisposable
             return;
         }
         job = new DownloadJob { Ids = list, Opt = opt, Total = total };
-        if (Connected && serial != "" && info.Dest != opt.Dest) { info.Dest = opt.Dest; SaveInfo(); }
+        if (Connected && serial != "" && info.Dest != opt.Dest && Store.TestDest == null) { info.Dest = opt.Dest; SaveInfo(); }
         speedSamples.Clear();
         Store.Log($"descarga: {list.Count} elementos, {Fmt(total)} -> {opt.Dest}");
         SendProgress(true);
@@ -811,8 +812,14 @@ public sealed partial class DeviceService : IDisposable
         }
         for (int attempt = 1; ; attempt++)
         {
-            try { SaveItem(it, j); break; }
+            try { if (it.Src == "ic") SaveCloudItem(it, j); else SaveItem(it, j); break; }
             catch (OperationCanceledException) { FinishJob("cancelled"); return; }
+            catch (CloudSessionException ex)
+            {
+                j.FailedIds.Add(id);
+                j.Errors.Add($"{it.Name}: {ex.Message}");
+                break;
+            }
             catch (Exception ex) when (!IsGone(ex) && attempt < 3)
             {
                 Store.Log($"reintento {attempt} {it.Name}: {ex.Message}");
@@ -907,10 +914,13 @@ public sealed partial class DeviceService : IDisposable
         }
 
         j.DoneBytes = before + itemBytes;
-        RegFor(it)[it.Id] = final;
-        RegFor(it)[NameKey(it.Name, it.Size)] = final;
-        MarkRegDirty(it);
-        if (it.Src == null) j.HasDevice = true;
+        if (Store.TestDest == null)
+        {
+            RegFor(it)[it.Id] = final;
+            RegFor(it)[NameKey(it.Name, it.Size)] = final;
+            MarkRegDirty(it);
+        }
+        if (it.Src == null && Store.TestDest == null) j.HasDevice = true;
         it.Dl = true;
         post(new { type = "dlItem", id = it.Id });
     }
@@ -1065,11 +1075,14 @@ public sealed partial class DeviceService : IDisposable
                 }
                 else if (it.Src == "ic")
                 {
-                    // Solo en iCloud: la imagen de 360×480 que guarda el iPhone (es lo que hay por cable).
-                    if (it.ThumbPath == null || afc == null) { post(new { type = "preview", id, error = "Está solo en iCloud." }); return true; }
+                    // Solo en iCloud: a buen tamaño si hay sesión de iCloud; si no, la de 360×480 que guarda el iPhone.
                     servedName = it.Id + "_ic.jpg";
                     served = Path.Combine(Store.Preview, servedName);
-                    File.WriteAllBytes(served, afc.ReadRange(it.ThumbPath, 0, 4 << 20));
+                    if (CloudPreview(it, served) == null)
+                    {
+                        if (it.ThumbPath == null || afc == null) { post(new { type = "preview", id, error = "Está solo en iCloud." }); return true; }
+                        File.WriteAllBytes(served, afc.ReadRange(it.ThumbPath, 0, 4 << 20));
+                    }
                     post(new { type = "preview", id, url = "preview/" + servedName, path = served, kind = "p", cloud = true });
                     return true;
                 }

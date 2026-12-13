@@ -126,7 +126,8 @@ function bounds(id) {
 const typeOk = (it, type) => type === 'all' || (type === 'p' ? it.k === 'p' : type === 'v' ? it.k === 'v' : type === 'fav' ? !!it.fv : it.sh);
 /** Solo en iCloud (fototeca del iPhone): se ve, pero no baja por cable. */
 const isIc = (it) => it.src === 'ic';
-const canDl = (it) => !isIc(it);
+// En Windows lo de iCloud baja igual (con la sesión de iCloud de la app); en el Mac aún no.
+const canDl = (it) => !isIc(it) || !isMac();
 const itemBytes = (it) => it.s + (S.settings.live && it.lv ? it.ls || 0 : 0);
 
 // ---------------- DOM ----------------
@@ -644,11 +645,13 @@ function updateBar() {
   const total = S.view.length;
   let tb = 0, td = 0, tc = 0;
   for (const it of S.view) { if (canDl(it)) { td++; if (!S.sel.size) tb += itemBytes(it); } else tc++; }
-  const icNote = (k) => k ? ` <span class="muted">· ${nf.format(k)} solo en iCloud</span> <button class="link ic-go" title="Abre iCloud dentro de la app para bajar los originales">Bajar desde iCloud</button>` : '';
+  let ni = 0, ti = 0;
+  for (const it of S.view) if (isIc(it) && canDl(it)) { if (!S.sel.size) ti++; else if (S.sel.has(it.id)) ni++; }
+  const icNote = (k) => k ? (isMac() ? ` <span class="muted">· ${nf.format(k)} solo en iCloud</span> <button class="link ic-go" title="Abre iCloud para bajar los originales">Abrir iCloud</button>` : ` <span class="muted">· ${nf.format(k)} solo en iCloud</span>`) : '';
   const sc = $('#selCount');
   if (!connected) sc.innerHTML = '<span class="muted">Conecta tu iPhone para empezar</span>';
-  else if (S.sel.size) sc.innerHTML = `<b>${nf.format(n)}</b> ${n === 1 ? 'seleccionada' : 'seleccionadas'} <span class="muted">· ${bytes(b)}</span>` + icNote(nc);
-  else sc.innerHTML = total ? (td ? `<b>${nf.format(td)}</b> en el iPhone <span class="muted">· ${bytes(tb)}</span>` : '<span class="muted">Nada en el iPhone</span>') + icNote(tc) : '<span class="muted">Nada que mostrar con estos filtros</span>';
+  else if (S.sel.size) sc.innerHTML = `<b>${nf.format(n)}</b> ${n === 1 ? 'seleccionada' : 'seleccionadas'} <span class="muted">· ${bytes(b)}</span>` + icNote(isMac() ? nc : ni);
+  else sc.innerHTML = total ? (td ? `<b>${nf.format(td)}</b> ${isMac() ? 'en el iPhone' : td === 1 ? 'elemento' : 'elementos'} <span class="muted">· ${bytes(tb)}</span>` : '<span class="muted">Nada en el iPhone</span>') + icNote(isMac() ? tc : ti) : '<span class="muted">Nada que mostrar con estos filtros</span>';
   $('#bar').hidden = !connected && !S.dl;
   const TYPE_TITLES = { all: 'Biblioteca', p: 'Fotos', v: 'Vídeos', fav: 'Favoritas', sh: 'Capturas' };
   $('#viewTitle').textContent = connected ? TYPE_TITLES[S.settings.type] || 'Biblioteca' : 'iPhone Fotos';
@@ -662,7 +665,7 @@ function updateBar() {
   const btn = $('#btnDownload');
   const dn = S.sel.size ? n : td;
   btn.disabled = !connected || !dn || !!(S.dl && S.dl.phase === 'run');
-  btn.title = !dn && (S.sel.size ? nc : tc) ? 'Lo que está solo en iCloud no se puede bajar por cable: usa el botón iCloud' : '';
+  btn.title = !isMac() && (S.sel.size ? ni : ti) ? 'Lo que está solo en iCloud se baja de iCloud con tu sesión (si no la has iniciado en la app, te la pedirá)' : '';
   $('#dlLabel').textContent = S.sel.size ? (n ? `Descargar ${nf.format(n)}` : 'Están en iCloud') : td ? `Descargar ${td === 1 ? 'la única' : 'las ' + nf.format(td)}` : tc ? 'Están en iCloud' : 'Descargar';
   $('#icloudRow').hidden = !S.all.some(isIc);
 }
@@ -673,7 +676,8 @@ function startDownload(ids) {
   if (!ids.length || (S.dl && S.dl.phase === 'run')) return;
   S.dl = { phase: 'run', i: 0, n: ids.length, bytes: 0, total: 0, ids };
   showProgress();
-  api.send('download', { ids });
+  const ic = ids.reduce((k, id) => k + (isIc(S.map.get(id) || {}) ? 1 : 0), 0);
+  api.send('download', { ids, ic });
 }
 
 function showProgress() {
@@ -903,10 +907,10 @@ function openLb(i) {
   if (it.lv) bits.push('Live Photo');
   if (it.ed) bits.push('Editada');
   if (it.dl) bits.push('Ya está en el PC');
-  if (isIc(it)) bits.push('Solo en iCloud · vista reducida');
+  if (isIc(it)) bits.push('En iCloud');
   $('#lbMeta').textContent = bits.join(' · ');
-  $('#lbDl').hidden = isIc(it);
-  $('#lbIc').hidden = !isIc(it);
+  $('#lbDl').hidden = !canDl(it);
+  $('#lbIc').hidden = !(isIc(it) && isMac());
   lbVid.pause(); lbVid.removeAttribute('src'); lbVid.hidden = true;
   lbImg.hidden = true; lbImg.removeAttribute('src');
   if (S.thumbs.has(it.id) || S.hq.has(it.id)) { lbThumb.src = thumbSrc(it.id); lbThumb.hidden = false; lbRot(it); } else lbThumb.hidden = true;

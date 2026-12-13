@@ -37,6 +37,8 @@ public sealed partial class DeviceService
         lastLibCheck = Environment.TickCount64;
         var dev = afcDev;
         var known = libStamp;
+        // Caché de una versión anterior (sin el identificador de iCloud): se relee.
+        bool cacheComplete = items.Values.Any(i => i.Src == "ic") && items.Values.All(i => i.Src != "ic" || i.CloudGuid != null);
         bool needNames = !libLoaded;
         libBusy = 1;
         Task.Run(() =>
@@ -48,7 +50,7 @@ public sealed partial class DeviceService
                 using (a)
                 {
                     var stamp = PhoneLibrary.Stamp(a);
-                    if (stamp == known && libAssets == null && items.Values.Any(i => i.Src == "ic"))
+                    if (stamp == known && libAssets == null && cacheComplete)
                     {
                         Do(() => libLoaded = true);   // la caché sigue valiendo
                         return;
@@ -102,10 +104,10 @@ public sealed partial class DeviceService
             string name = o.name ?? it.Name;
             if (string.IsNullOrEmpty(name)) name = x.File;
             long size = o.size > 0 ? o.size : it.Size;
-            bool diff = isNew || it.Name != name || it.Size != size || it.T != x.T || it.Fav != x.Fav || it.ThumbPath != x.ThumbPath;
+            bool diff = isNew || it.CloudGuid != x.CloudGuid || it.Name != name || it.Size != size || it.T != x.T || it.Fav != x.Fav || it.ThumbPath != x.ThumbPath;
             it.Folder = "iCloud"; it.Name = name; it.Size = size; it.T = x.T;
             it.Kind = x.Video ? "v" : "p"; it.Shot = x.Shot; it.Fav = x.Fav;
-            it.ThumbPath = x.ThumbPath; it.CloudKey = x.Key;
+            it.ThumbPath = x.ThumbPath; it.CloudKey = x.Key; it.CloudGuid = x.CloudGuid;
             if (it.O == 0) it.O = 1;   // la miniatura del iPhone ya viene derecha
             items[id] = it;
             now[id] = it;

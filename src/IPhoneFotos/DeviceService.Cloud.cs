@@ -203,7 +203,7 @@ public sealed partial class DeviceService
         Store.WriteAtomic(CloudRegPath, System.Text.Json.JsonSerializer.Serialize(cloudReg, Store.Json));
     }
 
-    static bool HasSource(MediaItem it) => it.Src == "c" ? it.LocalPath != null : DevSrc(it);
+    bool HasSource(MediaItem it) => it.Src == "c" ? it.LocalPath != null : it.Src == "ic" ? it.CloudGuid != null && ResolveCloud != null : DevSrc(it);
 
     /// <summary>¿Se puede leer ahora del iPhone (por WPD o por el canal directo)?</summary>
     static bool DevSrc(MediaItem it) => it.File != null || it.AfcPath != null;

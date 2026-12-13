@@ -34,6 +34,7 @@ public sealed class MediaItem
     /// <summary>Solo en iCloud (fototeca del iPhone): miniatura de 360×480 que guarda el iPhone.</summary>
     [JsonPropertyName("tp")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ThumbPath { get; set; }
     /// <summary>Solo en iCloud: carpeta/archivo que tendría en /DCIM (para no repetirla si está en el iPhone).</summary>
+    [JsonPropertyName("cg")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CloudGuid { get; set; }
     [JsonPropertyName("ck")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CloudKey { get; set; }
 
     /// <summary>Origen: null = iPhone, "c" = Fotos de iCloud (carpeta del PC), "ic" = solo en iCloud (fototeca del iPhone).</summary>

@@ -34,6 +34,9 @@ public static class Store
         try { foreach (var f in Directory.EnumerateFiles(Preview)) File.Delete(f); } catch { }
     }
 
+    /// <summary>Solo para pruebas: carpeta de destino que no toca los ajustes ni el registro de descargas.</summary>
+    public static readonly string? TestDest = Environment.GetEnvironmentVariable("IPHONEFOTOS_TEST_DEST");
+
     public static string DefaultDest =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "iPhone");
 
