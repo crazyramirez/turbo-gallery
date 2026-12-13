@@ -115,3 +115,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ steps.v.outputs.tag }}" "out/iPhoneFotos-mac-${{ matrix.arch }}.zip" --clobber -R "${{ github.repository }}"
+
+  # Al publicar una release (y con sus .zip de Mac ya subidos): borra las releases anteriores y sus etiquetas,
+  # para que solo quede la última. La app se actualiza siempre desde «latest».
+  limpiar:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Borrar releases antiguas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ github.event.release.tag_name }}
+        run: |
+          gh release list -R "${{ github.repository }}" --limit 200 --json tagName -q '.[].tagName' |
+          while read -r t; do
+            if [ -n "$t" ] && [ "$t" != "$KEEP" ]; then
+              echo "Borrando $t"
+              gh release delete "$t" --cleanup-tag -y -R "${{ github.repository }}"
+            fi
+          done

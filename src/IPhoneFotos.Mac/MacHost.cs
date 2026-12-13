@@ -51,6 +51,7 @@ sealed class MacHost
         // Cada minuto: si hay versión nueva lista y no molesta, se pone sola (ver Updater.ShouldInstall).
         autoUpd = new System.Threading.Timer(_ =>
         {
+            _ = icloud.KeepAsync();
             bool hidden = IsHidden, busy = device.Busy || manager.Busy || helper.LoginVisible;
             var idle = hidden ? TimeSpan.MaxValue : IdleTime();
             if (updater.ShouldInstall(hidden, busy, idle))
@@ -154,7 +155,8 @@ sealed class MacHost
     void Quit()
     {
         quitting = true;
-        Ui(() => { SaveBounds(); win.Close(); });
+        // Sin bloquear: Quit puede venir del hilo que lee al ayudante (y guardar la sesión necesita ese hilo).
+        _ = Task.Run(async () => { await icloud.KeepBeforeExitAsync(); Ui(() => { SaveBounds(); win.Close(); }); });
     }
 
     void ShowMain()
@@ -393,6 +395,7 @@ sealed class MacHost
     {
         if (device.Busy) { Post(new { type = "update", state = "ready", version = updater.Latest, current = Updater.Current.ToString(3), busy = true }); return; }
         SaveBounds();
+        icloud.KeepBeforeExitAsync().Wait(2500);   // que al volver a abrir siga la sesión de iCloud
         if (Updater.Install(args)) { device.Dispose(); helper.Dispose(); Environment.Exit(0); }
         else Post(new { type = "update", state = "error", version = updater.Latest, current = Updater.Current.ToString(3), error = "No se pudo reemplazar la app (¿está fuera de Aplicaciones o protegida?). Bájala de GitHub." });
     }

@@ -17,6 +17,9 @@ public sealed partial class DeviceService
     int afcFileIdx;
     string lastAfcError = "";
     long afcRetryAt;
+    bool afcServiceUp;      // el servicio de Apple contesta (aunque aún no vea el iPhone)
+    long wpdWaitUntil;      // hasta cuándo se espera al canal directo antes de usar la vía de Windows
+    long lastUpgradeTry;
 
     bool Connected => dev != null || afc != null;
     string IndexName => afc != null ? "index-afc.json" : "index.json";
@@ -31,6 +34,7 @@ public sealed partial class DeviceService
         try
         {
             var devs = Usbmux.ListDevices();
+            afcServiceUp = true;
             if (devs.Count == 0) return false;
             foreach (var d in devs)
             {
@@ -70,6 +74,23 @@ public sealed partial class DeviceService
     }
 
     long appleStartTry;
+
+    /// <summary>
+    /// Conectado por la vía de Windows (solo el carrete) pero el canal directo ya está disponible: se cambia a él,
+    /// que trae la fototeca completa (también lo que está solo en iCloud). Pasa al volver a enchufar, cuando el
+    /// servicio de Apple tarda un momento más que Windows en ver el iPhone. Solo con la vía de Windows parada
+    /// (sin lecturas a medias).
+    /// </summary>
+    void TryUpgradeToAfc()
+    {
+        if (dev == null || afc != null || scanning || job != null || Environment.TickCount64 - lastUpgradeTry < 3000) return;
+        lastUpgradeTry = Environment.TickCount64;
+        try { if (Usbmux.ListDevices().Count == 0) return; } catch { return; }
+        Store.Log("canal directo disponible: se deja la vía de Windows");
+        Disconnected();
+        afcRetryAt = 0;
+        TryConnectAfc();
+    }
 
     /// <summary>
     /// El servicio de Apple (usbmuxd) de iTunes / Dispositivos Apple de la Microsoft Store vive en su

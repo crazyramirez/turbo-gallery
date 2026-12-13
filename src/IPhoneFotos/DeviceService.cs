@@ -228,6 +228,7 @@ public sealed partial class DeviceService : IDisposable
                 SaveRegistryIfDirty();
                 wake.WaitOne(Connected ? 800 : 400);
                 if (Connected && Environment.TickCount64 - lastAliveCheck > 2000) { lastAliveCheck = Environment.TickCount64; if (!Alive()) Disconnected(); }
+                if (Connected) TryUpgradeToAfc();
                 if (Connected && !scanning && job == null && Environment.TickCount64 - lastFolderCheck > (afc != null ? 10000 : 20000)) CheckNewFolders();
             }
             catch (Exception ex)
@@ -275,7 +276,14 @@ public sealed partial class DeviceService : IDisposable
     bool TryConnect()
     {
         // Primero el canal directo de Apple: lista completa al momento. Si no hay, la vía de Windows (WPD).
-        if (TryConnectAfc()) return true;
+        if (TryConnectAfc()) { wpdWaitUntil = 0; return true; }
+        // El servicio de Apple funciona pero aún no ve el iPhone (recién enchufado): se le dan unos segundos antes
+        // de usar la vía de Windows, que solo ve el carrete.
+        if (afcServiceUp && UsbState() > 0)
+        {
+            if (wpdWaitUntil == 0) wpdWaitUntil = Environment.TickCount64 + 8000;
+            if (Environment.TickCount64 < wpdWaitUntil) return false;
+        }
         MediaDevice? d = null;
         try
         {
@@ -381,6 +389,7 @@ public sealed partial class DeviceService : IDisposable
     void Disconnected()
     {
         Store.Log("desconectado");
+        wpdWaitUntil = 0;
         if (job != null && job.Ids.Skip(job.Index).Any(id => items.TryGetValue(id, out var x) && x.Src == null))
         {
             var j = job; job = null;

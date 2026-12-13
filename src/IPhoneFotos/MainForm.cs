@@ -87,6 +87,7 @@ public sealed class MainForm : Form
             bool busy = device.Busy || manager.Busy || icloudView.Visible;
             bool hidden = !Visible;
             var idle = hidden ? TimeSpan.MaxValue : IdleTime();
+            _ = icloud.KeepAsync();
             if (updater.ShouldInstall(hidden, busy, idle)) { Store.Log("actualización: se pone sola (" + (hidden ? "app escondida" : "sin uso") + ")"); InstallUpdate(hidden ? ["--tray"] : []); }
         };
         autoUpd.Start();
@@ -196,9 +197,10 @@ public sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
-    void Quit()
+    async void Quit()
     {
         quitting = true;
+        await icloud.KeepBeforeExitAsync();
         Close();
         Application.Exit();
     }
@@ -435,9 +437,10 @@ public sealed class MainForm : Form
         catch { }
     }
 
-    void InstallUpdate(string[] args)
+    async void InstallUpdate(string[] args)
     {
         if (device.Busy) { PostJson(new { type = "update", state = "ready", version = updater.Latest, current = Updater.Current.ToString(3), busy = true }); return; }
+        await icloud.KeepBeforeExitAsync();   // que al volver a abrir siga la sesión de iCloud
         SaveBounds();
         if (Updater.Install(args)) Quit();
         else PostJson(new { type = "update", state = "error", version = updater.Latest, current = Updater.Current.ToString(3), error = "No se pudo reemplazar la app (¿está en una carpeta protegida?). Bájala de GitHub." });

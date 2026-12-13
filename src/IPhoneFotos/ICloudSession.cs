@@ -36,6 +36,22 @@ public sealed class ICloudSession(ICloudWeb web)
 
     bool warm;
 
+    /// <summary>La última comprobación vio la sesión abierta.</summary>
+    public bool SignedIn { get; private set; }
+
+    /// <summary>
+    /// Vuelve a guardar las cookies de Apple (las renueva mientras se usa la app): se llama cada minuto y justo antes
+    /// de cerrar o actualizar, para que al reabrir quede guardada la última. No va a internet.
+    /// </summary>
+    public async Task KeepAsync()
+    {
+        if (!SignedIn) return;
+        try { await web.PersistAsync(); } catch (Exception ex) { Store.Log("iCloud guardar sesión: " + ex.Message); }
+    }
+
+    /// <summary>KeepAsync con tope de tiempo, para cerrar o actualizar sin esperar de más.</summary>
+    public Task KeepBeforeExitAsync() => Task.WhenAny(KeepAsync(), Task.Delay(2000));
+
     public async Task<Account> AccountAsync()
     {
         try
@@ -46,6 +62,7 @@ public sealed class ICloudSession(ICloudWeb web)
             // cuenta (con «Mantener la sesión iniciada»): se le da ese margen antes de decir que no hay sesión.
             for (int k = 0; !warm && a.State == "login" && k < 4; k++) { await Task.Delay(2500); a = await Validate(); }
             warm = true;
+            if (a.State is "ok" or "login") SignedIn = a.State == "ok";
             if (a.State == "ok") { try { await web.PersistAsync(); } catch (Exception ex) { Store.Log("iCloud guardar sesión: " + ex.Message); } }
             return a;
         }
@@ -84,6 +101,7 @@ public sealed class ICloudSession(ICloudWeb web)
     public async Task LogoutAsync()
     {
         try { await web.EnsureAsync(); await web.EvalAsync(Js.Logout); } catch (Exception ex) { Store.Log("iCloud salir: " + ex.Message); }
+        SignedIn = false;
         await web.ClearAsync();
         Store.Log("iCloud: sesión cerrada");
     }
