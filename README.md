@@ -1,10 +1,10 @@
-<p align="center"><img src="docs/header.jpg" alt="iPhone Fotos" width="100%"></p>
+<p align="center"><img src="docs/header.jpg" alt="Turbo Gallery (for iOS)" width="100%"></p>
 
 <p align="center">
   <b><a href="#español">Español</a></b> · <b><a href="#english">English</a></b>
 </p>
 
-<p align="center"><img src="docs/screenshots/dark.jpg" alt="iPhone Fotos: biblioteca en modo oscuro / library in dark mode" width="100%"></p>
+<p align="center"><img src="docs/screenshots/dark.jpg" alt="Turbo Gallery: biblioteca en modo oscuro / library in dark mode" width="100%"></p>
 
 <table>
   <tr>
@@ -31,11 +31,11 @@
 
 ## Español
 
-**iPhone Fotos** es una app de Windows para sacar las fotos y vídeos del iPhone por cable USB: rápida, sencilla y sin instalar nada más.
+**Turbo Gallery (for iOS)** es una app de Windows y Mac para sacar las fotos y vídeos del iPhone (y de iCloud) por cable USB y gestionarlas: rápida, sencilla y sin instalar nada más. Antes se llamaba *iPhone Fotos*.
 
 ### Descargar y usar
 
-1. Descarga `iPhoneFotos.exe` desde [Releases](../../releases/latest). Es un único archivo: no hay que instalar nada más. En Mac: `iPhoneFotos-mac-arm64.zip` (Apple Silicon) o `iPhoneFotos-mac-x64.zip` (Intel), descomprímelo, arrastra **iPhone Fotos** a Aplicaciones y la primera vez ábrelo con clic derecho › Abrir (no está firmada por Apple).
+1. Descarga `TurboGallery.exe` desde [Releases](../../releases/latest). Es un único archivo: no hay que instalar nada más. En Mac: `TurboGallery-mac-arm64.zip` (Apple Silicon) o `TurboGallery-mac-x64.zip` (Intel), descomprímelo, arrastra **Turbo Gallery** a Aplicaciones y la primera vez ábrelo con clic derecho › Abrir (no está firmada por Apple).
 2. Conecta el iPhone, desbloquéalo y pulsa **Confiar** si te lo pregunta.
 3. Elige el rango (24 h, 48 h, 1 semana… o **Desde la última descarga**), marca fotos (o ninguna para llevártelas todas) y pulsa **Descargar**.
 
@@ -70,11 +70,11 @@ Todo ocurre en tu ordenador. La app no envía datos a ningún sitio. Solo se con
 
 ## English
 
-**iPhone Fotos** is a Windows app to copy photos and videos from your iPhone over USB: fast, simple, nothing else to install. (The interface is in Spanish.)
+**Turbo Gallery (for iOS)** is a Windows and Mac app to copy photos and videos from your iPhone (and iCloud) over USB and manage them: fast, simple, nothing else to install. (The interface is in Spanish.) It used to be called *iPhone Fotos*.
 
 ### Download and use
 
-1. Download `iPhoneFotos.exe` from [Releases](../../releases/latest). It is a single file: no installer. On a Mac: `iPhoneFotos-mac-arm64.zip` (Apple Silicon) or `iPhoneFotos-mac-x64.zip` (Intel); unzip, drag **iPhone Fotos** to Applications and open it the first time with right-click › Open (it is not signed by Apple).
+1. Download `TurboGallery.exe` from [Releases](../../releases/latest). It is a single file: no installer. On a Mac: `TurboGallery-mac-arm64.zip` (Apple Silicon) or `TurboGallery-mac-x64.zip` (Intel); unzip, drag **Turbo Gallery** to Applications and open it the first time with right-click › Open (it is not signed by Apple).
 2. Connect the iPhone, unlock it and tap **Trust** if asked.
 3. Pick a range (24 h, 48 h, 1 week… or **Since last download**), select photos (or none to take them all) and click **Descargar** (Download).
 
@@ -121,14 +121,14 @@ Everything happens on your computer. The app sends no data anywhere. It only goe
   - `MainForm.cs`: window, tray icon, start with Windows (`HKCU\…\Run`, `--tray`), bridge to the UI.
 - Try the UI without an iPhone: `python -m http.server -d src/IPhoneFotos/wwwroot` (mock data in `mock.js`; supports `?state=none|locked|empty`, `?n=5000`, `?fast=1`).
 - Live-edit the UI inside the real app: set `IPHONEFOTOS_WEB=<path to wwwroot>` (also enables F12 dev tools).
-- Diagnose the direct channel: `iPhoneFotos.exe --afc-probe out.txt` (read-only).
+- Diagnose the direct channel: `TurboGallery.exe --afc-probe out.txt` (read-only).
 - Build (.NET 10 SDK):
 
 ```powershell
 dotnet publish src/IPhoneFotos -c Release -o dist
 ```
 
-- App data: `%LOCALAPPDATA%\iPhoneFotos` (settings, thumbnail cache, per-iPhone index and download registry, `log.txt`).
+- App data: `%LOCALAPPDATA%\iPhoneFotos` (kept from the old name; settings, thumbnail cache, per-iPhone index and download registry, `log.txt`).
 
 ---
 

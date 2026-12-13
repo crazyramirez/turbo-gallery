@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    iPhone Fotos para macOS. Usa el mismo código que la versión de Windows (canal directo con el iPhone,
+    Turbo Gallery para macOS. Usa el mismo código que la versión de Windows (canal directo con el iPhone,
     fototeca, descargas, actualizador e interfaz web) con una ventana nativa (Photino, WKWebView).
     Se compila en GitHub Actions (.github/workflows/mac.yml) en una .app para Apple Silicon y otra para Intel.
   -->
@@ -11,8 +11,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>IPhoneFotos</RootNamespace>
-    <AssemblyName>iPhoneFotos</AssemblyName>
-    <Product>iPhone Fotos</Product>
+    <AssemblyName>TurboGallery</AssemblyName>
+    <Product>Turbo Gallery</Product>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <DefineConstants>$(DefineConstants);MAC</DefineConstants>
     <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>

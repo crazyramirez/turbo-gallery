@@ -7,8 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>IPhoneFotos</RootNamespace>
-    <AssemblyName>iPhoneFotos</AssemblyName>
-    <Product>iPhone Fotos</Product>
+    <AssemblyName>TurboGallery</AssemblyName>
+    <Product>Turbo Gallery</Product>
+    <AssemblyTitle>Turbo Gallery</AssemblyTitle>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>

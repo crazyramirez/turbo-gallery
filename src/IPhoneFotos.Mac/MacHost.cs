@@ -111,7 +111,7 @@ sealed class MacHost
 
         bool dev = Environment.GetEnvironmentVariable("IPHONEFOTOS_WEB") != null;
         win = new PhotinoWindow()
-            .SetTitle("iPhone Fotos")
+            .SetTitle("Turbo Gallery")
             .SetUseOsDefaultSize(false)
             .SetSize(1320, 860)
             .SetMinSize(940, 620)
@@ -143,7 +143,7 @@ sealed class MacHost
             if (!hintShown)
             {
                 hintShown = true;
-                Notify("iPhone Fotos sigue atenta", "Se abrirá sola cuando conectes tu iPhone. Para cerrarla del todo: icono de la barra de menús › Salir.");
+                Notify("Turbo Gallery sigue atenta", "Se abrirá sola cuando conectes tu iPhone. Para cerrarla del todo: icono de la barra de menús › Salir.");
             }
             return true;   // no se cierra
         }
@@ -388,7 +388,7 @@ sealed class MacHost
         if (updater?.State != "ready" || updateNoticed) return;
         updateNoticed = true;
         // Con la automática activada la pone el temporizador cuando no molesta; si no, se avisa.
-        if (IsHidden && (bool?)settings["autoUpdate"] == false) Notify("iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.");
+        if (IsHidden && (bool?)settings["autoUpdate"] == false) Notify("Turbo Gallery", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.");
     }
 
     void InstallUpdate(string[] args)
@@ -442,7 +442,7 @@ sealed class MacHost
                     break;
                 case "icloudLogin": _ = ICloudLogin(); break;
                 case "icloudLogout": _ = ICloudLogout(); break;
-                case "openReleases": Open("https://github.com/crazyramirez/iphone-fotos/releases/latest"); break;
+                case "openReleases": Open("https://github.com/crazyramirez/turbo-gallery/releases/latest"); break;
                 case "want": device.SetWanted(Strings(m, "visible"), Strings(m, "ahead"), Strings(m, "hq"), Strings(m, "hqAhead")); break;
                 case "download":
                     {

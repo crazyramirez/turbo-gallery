@@ -30,7 +30,7 @@ public sealed partial class DeviceService
     static HttpClient MakeCloudHttp()
     {
         var h = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.None }) { Timeout = Timeout.InfiniteTimeSpan };
-        h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("iPhoneFotos", "1"));
+        h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("TurboGallery", "1"));
         return h;
     }
 

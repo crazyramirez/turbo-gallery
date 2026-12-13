@@ -1,5 +1,5 @@
 'use strict';
-/* iPhone Fotos — interfaz. Habla con el backend C# por WebView2 (o con mock.js en un navegador). */
+/* Turbo Gallery — interfaz. Habla con el backend C# por WebView2 (o con mock.js en un navegador). */
 
 const $ = (s, el = document) => el.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -659,7 +659,7 @@ function updateBar() {
   else sc.innerHTML = total ? (td ? `<b>${nf.format(td)}</b> ${td === 1 ? 'elemento' : 'elementos'} <span class="muted">· ${bytes(tb)}</span>` : '<span class="muted">Nada en el iPhone</span>') + icNote(ti) : '<span class="muted">Nada que mostrar con estos filtros</span>';
   $('#bar').hidden = !connected && !S.dl;
   const TYPE_TITLES = { all: 'Biblioteca', p: 'Fotos', v: 'Vídeos', fav: 'Favoritas', sh: 'Capturas' };
-  $('#viewTitle').textContent = connected ? TYPE_TITLES[S.settings.type] || 'Biblioteca' : 'iPhone Fotos';
+  $('#viewTitle').textContent = connected ? TYPE_TITLES[S.settings.type] || 'Biblioteca' : 'Turbo Gallery';
   const rn = S.settings.range === 'all' ? '' : RANGE_NAMES[S.settings.range] || '';
   $('#viewSub').innerHTML = connected ? (total
     ? `<b>${nf.format(total)}</b> ${total === 1 ? 'elemento' : 'elementos'} ${rn}` + (tc ? ` · ${nf.format(td)} en el iPhone · ${nf.format(tc)} solo en iCloud` : ` · ${bytes(tb || itemsBytes())}`)
@@ -1224,7 +1224,7 @@ api.on((m) => {
     case 'init':
       Object.assign(S.settings, m.settings || {});
       applyPlatform(m.platform);
-      $('#version').textContent = `iPhone Fotos · versión ${m.version || ''}`;
+      $('#version').textContent = `Turbo Gallery · versión ${m.version || ''}`;
       $('#appVer').textContent = m.version ? 'v' + m.version : '';
       syncControls(); schedule('counts'); schedule('filter'); updateHeader();
       break;

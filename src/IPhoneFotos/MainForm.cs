@@ -12,7 +12,8 @@ namespace IPhoneFotos;
 public sealed class MainForm : Form
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string RunName = "iPhone Fotos";
+    const string RunName = "Turbo Gallery";
+    const string OldRunName = "iPhone Fotos";   // nombre anterior de la app: se quita al arrancar
     static readonly Color Bg = Color.FromArgb(0x0E, 0x0F, 0x12);
     static readonly Color BgLight = Color.FromArgb(0xF5, 0xF5, 0xF8);
     bool dark = true;
@@ -31,7 +32,7 @@ public sealed class MainForm : Form
     {
         allowShow = !startHidden;
         settings = Store.LoadSettings();
-        Text = $"iPhone Fotos {Application.ProductVersion}";
+        Text = $"Turbo Gallery {Application.ProductVersion}";
         // Tema al arrancar (sin destello): el elegido o, en automático, el de Windows.
         var theme = (string?)settings["theme"] ?? "auto";
         dark = theme == "dark" || (theme != "light" && !WindowsLight());
@@ -47,9 +48,9 @@ public sealed class MainForm : Form
         icloudView.Back += () => { icloudView.Visible = false; web.Visible = true; web.Focus(); device.RefreshLibrary(); };
         Controls.Add(icloudView);
 
-        tray = new NotifyIcon { Icon = Icon, Text = $"iPhone Fotos {Application.ProductVersion}", Visible = true };
+        tray = new NotifyIcon { Icon = Icon, Text = $"Turbo Gallery {Application.ProductVersion}", Visible = true };
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Abrir iPhone Fotos", null, (_, _) => ShowMain());
+        menu.Items.Add("Abrir Turbo Gallery", null, (_, _) => ShowMain());
         var auto = new ToolStripMenuItem("Abrir al conectar el iPhone") { CheckOnClick = true };
         auto.Checked = AutoStart;
         auto.CheckedChanged += (_, _) => { settings["autoStart"] = auto.Checked; ApplyAutoStart(); Store.SaveSettings(settings); PostJson(new { type = "init", settings, version = Application.ProductVersion }); };
@@ -186,7 +187,7 @@ public sealed class MainForm : Form
             if (!trayHintShown)
             {
                 trayHintShown = true;
-                tray.ShowBalloonTip(4000, "iPhone Fotos sigue atento",
+                tray.ShowBalloonTip(4000, "Turbo Gallery sigue atenta",
                     "Se abrirá sola cuando conectes tu iPhone. Para cerrarla del todo: clic derecho en este icono › Salir.", ToolTipIcon.Info);
             }
             return;
@@ -232,6 +233,7 @@ public sealed class MainForm : Form
         try
         {
             using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+            k.DeleteValue(OldRunName, false);
             if (AutoStart) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --tray");
             else k.DeleteValue(RunName, false);
         }
@@ -255,7 +257,7 @@ public sealed class MainForm : Form
         {
             Store.Log("webview2: " + ex);
             MessageBox.Show(this, "Falta el componente Microsoft Edge WebView2 Runtime.\n\nDescárgalo gratis de microsoft.com (WebView2) y vuelve a abrir la app.",
-                "iPhone Fotos", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "Turbo Gallery", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
         var core = web.CoreWebView2;
@@ -431,7 +433,7 @@ public sealed class MainForm : Form
             BeginInvoke(() =>
             {
                 // Con la automática activada la pone el temporizador cuando no molesta; si no, se avisa.
-                if (!Visible && (bool?)settings["autoUpdate"] == false) tray.ShowBalloonTip(4000, "iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.", ToolTipIcon.Info);
+                if (!Visible && (bool?)settings["autoUpdate"] == false) tray.ShowBalloonTip(4000, "Turbo Gallery", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.", ToolTipIcon.Info);
             });
         }
         catch { }
@@ -470,7 +472,7 @@ public sealed class MainForm : Form
                 case "icloudLogout": _ = ICloudLogout(); break;
                 case "installUpdate": InstallUpdate([]); break;
                 case "openReleases":
-                    Process.Start(new ProcessStartInfo("https://github.com/crazyramirez/iphone-fotos/releases/latest") { UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo("https://github.com/crazyramirez/turbo-gallery/releases/latest") { UseShellExecute = true });
                     break;
                 case "want":
                     device.SetWanted(Strings(m, "visible"), Strings(m, "ahead"), Strings(m, "hq"), Strings(m, "hqAhead"));

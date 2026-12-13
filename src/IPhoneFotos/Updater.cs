@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace IPhoneFotos;
 
 /// <summary>
-/// Actualizaciones desde las releases de GitHub (crazyramirez/iphone-fotos). Busca la última al arrancar y luego
+/// Actualizaciones desde las releases de GitHub (crazyramirez/turbo-gallery, antes iphone-fotos). Busca la última al arrancar y luego
 /// cada 2 horas (antes si falló: a los 5, 15, 30 y 60 minutos; a los 10 si la versión de este sistema aún se está
 /// compilando; en cuanto vuelve la red o el equipo sale de reposo). Pregunta con ETag, así que mirar no gasta
 /// cupo de GitHub si no hay nada nuevo. Baja el archivo a %LOCALAPPDATA%\iPhoneFotos\update, comprueba su
@@ -16,11 +16,13 @@ namespace IPhoneFotos;
 /// </summary>
 public sealed class Updater
 {
-    const string Repo = "crazyramirez/iphone-fotos";
+    const string Repo = "crazyramirez/turbo-gallery";
     /// <summary>El archivo de la release para este sistema: el .exe de Windows o el .zip con la app de Mac.</summary>
     static string Asset => OperatingSystem.IsMacOS()
-        ? (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "iPhoneFotos-mac-arm64.zip" : "iPhoneFotos-mac-x64.zip")
-        : "iPhoneFotos.exe";
+        ? (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "TurboGallery-mac-arm64.zip" : "TurboGallery-mac-x64.zip")
+        : "TurboGallery.exe";
+    /// <summary>Nombre del archivo cuando la app se llamaba iPhone Fotos (por si una release solo lo trae así).</summary>
+    static string OldAsset => Asset.Replace("TurboGallery", "iPhoneFotos");
     public static readonly string Dir = Path.Combine(Store.Root, "update");
     static readonly string PendingFile = Path.Combine(Dir, "pending.json");
 
@@ -108,7 +110,7 @@ public sealed class Updater
             State = "checking"; Error = null; Send();
             Plan(Every);   // si algo va mal se acorta abajo
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("iPhoneFotos", Current.ToString(3)));
+            http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("TurboGallery", Current.ToString(3)));
             http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/latest");
             if (etag != null && !manual) req.Headers.TryAddWithoutValidation("If-None-Match", etag);
@@ -135,7 +137,10 @@ public sealed class Updater
             Notes = r.TryGetProperty("body", out var b) ? b.GetString() : null;
             JsonElement? asset = null;
             foreach (var a in r.GetProperty("assets").EnumerateArray())
-                if (a.GetProperty("name").GetString() == Asset) asset = a;
+            {
+                var name = a.GetProperty("name").GetString();
+                if (name == Asset || (name == OldAsset && asset == null)) asset = a;
+            }
             if (asset == null)
             {
                 // La versión de este sistema aún se está compilando (Actions): se mira más tarde.
@@ -157,7 +162,7 @@ public sealed class Updater
             Store.Log($"actualización: bajando v{Latest}");
             State = "downloading"; Pct = 0; Send();
             Directory.CreateDirectory(Dir);
-            string dest = Path.Combine(Dir, $"iPhoneFotos-{Latest}{Path.GetExtension(Asset)}"), tmp = dest + ".part";
+            string dest = Path.Combine(Dir, $"TurboGallery-{Latest}{Path.GetExtension(Asset)}"), tmp = dest + ".part";
             using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
             {
                 resp.EnsureSuccessStatusCode();
@@ -227,7 +232,7 @@ public sealed class Updater
         }
     }
 
-    /// <summary>.app en la que corre este proceso (…/iPhone Fotos.app/Contents/MacOS/iPhoneFotos).</summary>
+    /// <summary>.app en la que corre este proceso (…/Turbo Gallery.app/Contents/MacOS/TurboGallery).</summary>
     static string? MacBundle(string exe)
     {
         var d = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(exe)));

@@ -1,4 +1,4 @@
-// iPhone Fotos — ayudante nativo para macOS.
+// Turbo Gallery — ayudante nativo para macOS.
 //
 // La app principal (.NET) lo arranca y habla con él por líneas JSON (stdin/stdout). Hace dos cosas que la
 // ventana principal (Photino) no puede:
@@ -75,7 +75,7 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 800),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "iCloud · iPhone Fotos"
+        window.title = "iCloud · Turbo Gallery"
         window.contentView = content
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -91,14 +91,14 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     func makeStatusItem() {
         if status != nil { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        if let img = NSImage(systemSymbolName: "photo.on.rectangle.angled", accessibilityDescription: "iPhone Fotos") {
+        if let img = NSImage(systemSymbolName: "photo.on.rectangle.angled", accessibilityDescription: "Turbo Gallery") {
             img.isTemplate = true
             item.button?.image = img
         } else {
             item.button?.title = "📷"
         }
         let menu = NSMenu()
-        let open = NSMenuItem(title: "Abrir iPhone Fotos", action: #selector(menuOpen), keyEquivalent: "")
+        let open = NSMenuItem(title: "Abrir Turbo Gallery", action: #selector(menuOpen), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
         let auto = NSMenuItem(title: "Abrir al conectar el iPhone", action: #selector(menuAuto), keyEquivalent: "")
