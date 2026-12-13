@@ -19,6 +19,6 @@ static class Program
         Store.Init();
         if (Store.LoadUpdateSetting() && Updater.Install(args)) { mutex.ReleaseMutex(); return; }
         Store.Log($"inicio (Mac) v{Application.ProductVersion}");
-        new MacHost().Run();
+        new MacHost(args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase))).Run();
     }
 }

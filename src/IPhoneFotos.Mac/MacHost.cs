@@ -21,13 +21,37 @@ sealed class MacHost
     readonly HttpListener http = new();
     PhotinoWindow win = null!;
     volatile bool webReady;
-    bool updateNoticed;
+    bool updateNoticed, quitting, hintShown;
+    readonly bool startHidden;
+    readonly MacHelper helper = new();
+    readonly ICloudSession icloud;
 
-    public MacHost()
+    bool AutoStart => (bool?)settings["autoStart"] ?? true;
+
+    public MacHost(bool startHidden)
     {
+        this.startHidden = startHidden;
         device = new DeviceService(Post);
+        icloud = new ICloudSession(helper);
+        if (helper.Available) device.ResolveCloud = ResolveCloud;
         updater = new Updater(OnUpdate, () => (bool?)settings["autoUpdate"] ?? true);
-        device.DeviceArrived += _ => Ui(() => { try { win.SetMinimized(false); } catch { } });
+        helper.Menu += (action, value) =>
+        {
+            switch (action)
+            {
+                case "open": ShowMain(); break;
+                case "quit": Quit(); break;
+                case "autoStart":
+                    Ui(() => { settings["autoStart"] = value; Store.SaveSettings(settings); ApplyAutoStart(); SendInit(); });
+                    break;
+            }
+        };
+        device.DeviceArrived += name =>
+        {
+            if (!AutoStart && IsHidden) return;
+            ShowMain();
+            Notify("iPhone conectado", $"{name}: elige qué fotos quieres sacar.");
+        };
         device.DeviceDest += dest => Ui(() =>
         {
             var cur = (string?)settings["dest"] ?? Store.DefaultDest;
@@ -54,14 +78,162 @@ sealed class MacHost
             .SetUseOsDefaultSize(false)
             .SetSize(1320, 860)
             .SetMinSize(940, 620)
-            .Center()
             .SetDevToolsEnabled(dev)
             .SetContextMenuEnabled(dev)
             .RegisterWebMessageReceivedHandler((_, msg) => OnMessage(msg))
-            .RegisterWindowClosingHandler((_, _) => { device.Dispose(); return false; })
+            .RegisterWindowClosingHandler((_, _) => OnClosing())
             .Load($"http://127.0.0.1:{port}/{token}/index.html");
+        RestoreBounds();
+        if (startHidden) win.SetMinimized(true);
+        ApplyAutoStart();
+        helper.SetMenu(AutoStart, Application.ProductVersion);   // icono en la barra de menús
         win.WaitForClose();
         try { http.Stop(); } catch { }
+        helper.Dispose();
+    }
+
+    // ---------- ventana, barra de menús y arranque ----------
+
+    bool IsHidden { get { try { return win == null || win.Minimized; } catch { return false; } } }
+
+    /// <summary>Cerrar la ventana: si debe abrirse sola al conectar el iPhone, se queda en la barra de menús.</summary>
+    bool OnClosing()
+    {
+        SaveBounds();
+        if (!quitting && AutoStart)
+        {
+            win.SetMinimized(true);
+            if (!hintShown)
+            {
+                hintShown = true;
+                Notify("iPhone Fotos sigue atenta", "Se abrirá sola cuando conectes tu iPhone. Para cerrarla del todo: icono de la barra de menús › Salir.");
+            }
+            return true;   // no se cierra
+        }
+        quitting = true;
+        device.Dispose();
+        return false;
+    }
+
+    void Quit()
+    {
+        quitting = true;
+        Ui(() => { SaveBounds(); win.Close(); });
+    }
+
+    void ShowMain()
+    {
+        Ui(() => { try { win.SetMinimized(false); } catch { } });
+        // Traer la app al frente (aunque otra tenga el foco).
+        var bundle = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", ".."));
+        if (bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase)) Open(bundle);
+    }
+
+    static void Notify(string title, string text)
+    {
+        static string Q(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        var psi = new ProcessStartInfo("/usr/bin/osascript") { UseShellExecute = false };
+        psi.ArgumentList.Add("-e");
+        psi.ArgumentList.Add($"display notification \"{Q(text)}\" with title \"{Q(title)}\"");
+        try { Process.Start(psi); } catch { }
+    }
+
+    /// <summary>Arrancar al iniciar sesión en el Mac (LaunchAgent), escondida, para abrirse al conectar el iPhone.</summary>
+    void ApplyAutoStart()
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "LaunchAgents");
+            var plist = Path.Combine(dir, "com.crazyramirez.iphonefotos.plist");
+            var exe = Environment.ProcessPath;
+            if (!AutoStart || exe == null) { if (File.Exists(plist)) File.Delete(plist); return; }
+            Directory.CreateDirectory(dir);
+            string X(string s) => System.Security.SecurityElement.Escape(s) ?? s;
+            File.WriteAllText(plist, $$"""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+                <plist version="1.0"><dict>
+                  <key>Label</key><string>com.crazyramirez.iphonefotos</string>
+                  <key>ProgramArguments</key><array><string>{{X(exe)}}</string><string>--tray</string></array>
+                  <key>RunAtLoad</key><true/>
+                  <key>ProcessType</key><string>Interactive</string>
+                </dict></plist>
+                """);
+        }
+        catch (Exception ex) { Store.Log("arranque al iniciar sesión: " + ex.Message); }
+    }
+
+    void RestoreBounds()
+    {
+        try
+        {
+            if (settings["win"] is JsonObject b && (int?)b["w"] is int w && (int?)b["h"] is int h && w >= 940 && h >= 620)
+            {
+                win.SetSize(w, h);
+                if ((int?)b["x"] is int x && (int?)b["y"] is int y) win.SetLocation(new System.Drawing.Point(x, y));
+                if ((bool?)b["max"] == true) win.SetMaximized(true);
+            }
+            else win.Center();
+        }
+        catch { try { win.Center(); } catch { } }
+    }
+
+    void SaveBounds()
+    {
+        try
+        {
+            if (win.Minimized) return;
+            settings["win"] = new JsonObject { ["x"] = win.Left, ["y"] = win.Top, ["w"] = win.Width, ["h"] = win.Height, ["max"] = win.Maximized };
+            Store.SaveSettings(settings);
+        }
+        catch { }
+    }
+
+    // ---------- iCloud ----------
+
+    Dictionary<string, CloudRes>? ResolveCloud(List<string> guids)
+    {
+        try
+        {
+            var t = icloud.LookupAsync(guids);
+            return t.Wait(120000) ? t.Result : null;
+        }
+        catch (Exception ex) { Store.Log("iCloud: " + ex.GetBaseException().Message); return null; }
+    }
+
+    const string NoWebMsg = "Tu cuenta de iCloud no deja ver las fotos por web (Protección avanzada de datos). En el iPhone: Ajustes › tu nombre › iCloud › activa «Acceder a los datos de iCloud en la web».";
+
+    async Task DownloadWithICloud(List<string> ids, int n)
+    {
+        if (!helper.Available) { device.StartDownload(ids, CurrentOptions()); return; }
+        string text = $"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola.";
+        var st = await icloud.LoginAsync(text);
+        if (st == "ok") { device.StartDownload(ids, CurrentOptions()); ShowMain(); await SendICloudAccount(); return; }
+        Post(new { type = "dl", phase = "error", msg = st == "noweb" ? NoWebMsg
+            : $"Para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} que solo están")} en iCloud hace falta iniciar sesión en iCloud." });
+    }
+
+    async Task SendICloudAccount()
+    {
+        if (!helper.Available) { Post(new { type = "icloudAcct", state = "error" }); return; }
+        Post(new { type = "icloudAcct", state = "busy" });
+        var a = await icloud.AccountAsync();
+        Post(new { type = "icloudAcct", state = a.State, name = a.Name, email = a.Email });
+    }
+
+    async Task ICloudLogin()
+    {
+        var st = await icloud.LoginAsync("Inicia sesión con tu Apple ID. Al terminar, vuelve a la app.");
+        if (st == "ok") ShowMain();
+        if (st == "noweb") Post(new { type = "dl", phase = "error", msg = NoWebMsg });
+        await SendICloudAccount();
+    }
+
+    async Task ICloudLogout()
+    {
+        Post(new { type = "icloudAcct", state = "busy" });
+        await icloud.LogoutAsync();
+        await SendICloudAccount();
     }
 
     static int FreePort()
@@ -177,12 +349,16 @@ sealed class MacHost
         Post(msg);
         if (updater?.State != "ready" || updateNoticed) return;
         updateNoticed = true;
+        // En segundo plano y sin descargas: se pone sola y sigue en segundo plano.
+        if (IsHidden && !device.Busy && (bool?)settings["autoUpdate"] != false) { Ui(() => InstallUpdate(["--tray"])); return; }
+        if (IsHidden) Notify("iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.");
     }
 
-    void InstallUpdate()
+    void InstallUpdate(string[] args)
     {
         if (device.Busy) { Post(new { type = "update", state = "ready", version = updater.Latest, current = Updater.Current.ToString(3), busy = true }); return; }
-        if (Updater.Install([])) { device.Dispose(); Environment.Exit(0); }
+        SaveBounds();
+        if (Updater.Install(args)) { device.Dispose(); helper.Dispose(); Environment.Exit(0); }
         else Post(new { type = "update", state = "error", version = updater.Latest, current = Updater.Current.ToString(3), error = "No se pudo reemplazar la app (¿está fuera de Aplicaciones o protegida?). Bájala de GitHub." });
     }
 
@@ -220,10 +396,20 @@ sealed class MacHost
                     updater.Send();
                     break;
                 case "checkUpdate": _ = updater.Check(true); break;
-                case "installUpdate": InstallUpdate(); break;
+                case "installUpdate": InstallUpdate([]); break;
+                case "icloudState": _ = SendICloudAccount(); break;
+                case "icloudLogin": _ = ICloudLogin(); break;
+                case "icloudLogout": _ = ICloudLogout(); break;
                 case "openReleases": Open("https://github.com/crazyramirez/iphone-fotos/releases/latest"); break;
                 case "want": device.SetWanted(Strings(m, "visible"), Strings(m, "ahead"), Strings(m, "hq"), Strings(m, "hqAhead")); break;
-                case "download": device.StartDownload(Strings(m, "ids"), CurrentOptions()); break;
+                case "download":
+                    {
+                        var ids = Strings(m, "ids");
+                        int ic = m.TryGetProperty("ic", out var icv) && icv.ValueKind == JsonValueKind.Number ? icv.GetInt32() : 0;
+                        if (ic > 0) _ = DownloadWithICloud(ids, ic);
+                        else device.StartDownload(ids, CurrentOptions());
+                    }
+                    break;
                 case "cancel": device.CancelDownload(); break;
                 case "preview": device.RequestPreview(m.TryGetProperty("id", out var pid) && pid.ValueKind == JsonValueKind.String ? pid.GetString() : null); break;
                 case "rescan": device.Rescan(); break;
@@ -231,13 +417,15 @@ sealed class MacHost
                     if (JsonNode.Parse(m.GetProperty("settings").GetRawText()) is JsonObject ns)
                     {
                         var destBefore = (string?)settings["dest"];
+                        bool autoBefore = AutoStart;
                         foreach (var kv in ns) settings[kv.Key] = kv.Value?.DeepClone();
                         Store.SaveSettings(settings);
+                        if (AutoStart != autoBefore) { ApplyAutoStart(); helper.SetMenu(AutoStart, Application.ProductVersion); }
                         if ((string?)settings["dest"] is string nd && nd != destBefore) device.RememberDest(nd);
                     }
                     break;
                 case "pickFolder": _ = Task.Run(PickFolder); break;
-                case "openICloud": Open("https://www.icloud.com/photos/"); break;
+                case "openICloud": _ = icloud.LoginAsync("Fotos de iCloud"); break;
                 case "openFolder":
                     var dir = m.TryGetProperty("path", out var dp) ? dp.GetString() : (string?)settings["dest"];
                     if (!string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); Open(dir); }
@@ -251,6 +439,7 @@ sealed class MacHost
                     if (op != null && op.StartsWith(Store.Preview) && File.Exists(op)) Open(op);
                     break;
                 case "hide": Ui(() => win.SetMinimized(true)); break;
+                case "theme": break;   // la ventana del Mac sigue el aspecto del sistema
             }
         }
         catch (Exception ex) { Store.Log("mensaje: " + ex); }

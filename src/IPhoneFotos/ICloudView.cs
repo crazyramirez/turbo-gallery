@@ -9,7 +9,7 @@ namespace IPhoneFotos;
 /// la app no ve la contraseña ni expone nada a esa página (sin mensajes ni objetos de la app).
 /// Solo se navega por dominios de Apple; lo que se descarga se coloca por fecha en el destino.
 /// </summary>
-public sealed class ICloudView : Panel
+public sealed class ICloudView : Panel, ICloudWeb
 {
     const string Home = "https://www.icloud.com/photos/";
     static readonly Color Bar = Color.FromArgb(0x16, 0x17, 0x1B), Fg = Color.FromArgb(0xEC, 0xED, 0xF0),
@@ -85,13 +85,31 @@ public sealed class ICloudView : Panel
         await EnsureAsync(env);
     }
 
-    /// <summary>Para bajar fotos que solo están en iCloud: inicia sesión aquí y la descarga sigue sola.</summary>
-    public async Task ShowLoginAsync(CoreWebView2Environment env, int n)
+    /// <summary>Entorno de WebView2 de la app (lo pone la ventana al arrancar la interfaz).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public CoreWebView2Environment? Env { get; set; }
+
+    Task ICloudWeb.EnsureAsync() => Env == null ? throw new InvalidOperationException("WebView2 sin arrancar") : EnsureAsync(Env);
+
+    public async Task ShowLoginAsync(string text)
     {
         Visible = true;
         BringToFront();
-        SetStatus($"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola.");
-        await EnsureAsync(env);
+        SetStatus(text);
+        if (Env != null) await EnsureAsync(Env);
+    }
+
+    public void HideLogin() { if (Visible) Back?.Invoke(); }
+
+    public bool LoginVisible => Visible;
+
+    public async Task ClearAsync()
+    {
+        if (Env == null) return;
+        await EnsureAsync(Env);
+        var core = wv.CoreWebView2;
+        await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.AllSite);
+        core.Navigate(Home);
     }
 
     readonly TaskCompletionSource loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);

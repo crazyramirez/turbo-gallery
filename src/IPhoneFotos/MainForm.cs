@@ -227,6 +227,7 @@ public sealed class MainForm : Form
         {
             var env = await CoreWebView2Environment.CreateAsync(null, Store.WebViewData);
             webEnv = env;
+            icloudView.Env = env;
             await web.EnsureCoreWebView2Async(env);
         }
         catch (Exception ex)
@@ -344,7 +345,7 @@ public sealed class MainForm : Form
         {
             BeginInvoke(async () =>
             {
-                try { tcs.TrySetResult(await icloud.LookupAsync(webEnv, guids)); }
+                try { tcs.TrySetResult(await icloud.LookupAsync(guids)); }
                 catch (Exception ex) { Store.Log("iCloud: " + ex.Message); tcs.TrySetResult(null); }
             });
         }
@@ -359,29 +360,43 @@ public sealed class MainForm : Form
     async Task DownloadWithICloud(List<string> ids, int n)
     {
         if (webEnv == null) return;
-        var st = await icloud.StateAsync(webEnv);
-        if (st == "ok") { device.StartDownload(ids, CurrentOptions()); return; }
-        if (st == "noweb")
-        {
-            PostJson(new { type = "dl", phase = "error", msg = "Tu cuenta de iCloud no deja ver las fotos por web (Protección avanzada de datos). En el iPhone: Ajustes › tu nombre › iCloud › activa «Acceder a los datos de iCloud en la web»." });
-            return;
-        }
-        Store.Log($"iCloud: hace falta iniciar sesión para {n} fotos");
+        string text = $"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola.";
+        bool wasHidden = !web.Visible;
         web.Visible = false;
-        await icloudView.ShowLoginAsync(webEnv, n);
-        while (icloudView.Visible)
-        {
-            await Task.Delay(2500);
-            if (!icloudView.Visible) break;
-            if (await icloud.StateAsync(webEnv) == "ok")
-            {
-                Store.Log("iCloud: sesión iniciada, empieza la descarga");
-                icloudView.Visible = false; web.Visible = true; web.Focus();
-                device.StartDownload(ids, CurrentOptions());
-                return;
-            }
-        }
-        PostJson(new { type = "dl", phase = "error", msg = $"Para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} que solo están")} en iCloud hace falta iniciar sesión en iCloud." });
+        var st = await icloud.LoginAsync(text);
+        web.Visible = true;
+        if (st == "ok") { device.StartDownload(ids, CurrentOptions()); _ = SendICloudAccount(); return; }
+        PostJson(new { type = "dl", phase = "error", msg = st == "noweb" ? NoWebMsg
+            : $"Para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} que solo están")} en iCloud hace falta iniciar sesión en iCloud." });
+    }
+
+    const string NoWebMsg = "Tu cuenta de iCloud no deja ver las fotos por web (Protección avanzada de datos). En el iPhone: Ajustes › tu nombre › iCloud › activa «Acceder a los datos de iCloud en la web».";
+
+    /// <summary>Estado de la cuenta de iCloud de la app para Ajustes.</summary>
+    async Task SendICloudAccount()
+    {
+        if (webEnv == null) return;
+        PostJson(new { type = "icloudAcct", state = "busy" });
+        var a = await icloud.AccountAsync();
+        PostJson(new { type = "icloudAcct", state = a.State, name = a.Name, email = a.Email });
+    }
+
+    async Task ICloudLogin()
+    {
+        if (webEnv == null) return;
+        web.Visible = false;
+        var st = await icloud.LoginAsync("Inicia sesión con tu Apple ID. Al terminar volverás sola a la app.");
+        web.Visible = true;
+        if (st == "noweb") PostJson(new { type = "dl", phase = "error", msg = NoWebMsg });
+        await SendICloudAccount();
+    }
+
+    async Task ICloudLogout()
+    {
+        if (webEnv == null) return;
+        PostJson(new { type = "icloudAcct", state = "busy" });
+        await icloud.LogoutAsync();
+        await SendICloudAccount();
     }
 
     void OnUpdate(object msg)
@@ -425,6 +440,9 @@ public sealed class MainForm : Form
                     updater.Send();
                     break;
                 case "checkUpdate": _ = updater.Check(true); break;
+                case "icloudState": _ = SendICloudAccount(); break;
+                case "icloudLogin": _ = ICloudLogin(); break;
+                case "icloudLogout": _ = ICloudLogout(); break;
                 case "installUpdate": InstallUpdate([]); break;
                 case "openReleases":
                     Process.Start(new ProcessStartInfo("https://github.com/crazyramirez/iphone-fotos/releases/latest") { UseShellExecute = true });

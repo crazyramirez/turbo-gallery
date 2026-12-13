@@ -173,8 +173,18 @@
         <label><input type="radio" name="heic" value="both"><span><b>Guardar los dos</b><small>El HEIC original y una copia JPG</small></span></label>
       </div>
     </section>
+    <section>
+      <h3>Cuenta de iCloud</h3>
+      <div class="acct" id="icAcct">
+        <span class="acct-ico"><svg><use href="#i-cloud"/></svg></span>
+        <span class="acct-txt"><b id="icAcctName">iCloud</b><small id="icAcctInfo">Comprobando…</small></span>
+        <button class="ghost small" id="icLogin" hidden>Iniciar sesión</button>
+        <button class="ghost small" id="icLogout" hidden>Cerrar sesión</button>
+      </div>
+      <p class="muted small acct-note">Para bajar las fotos que solo están en iCloud. Se inicia en la página de Apple: la app no ve tu contraseña y solo lee, nunca cambia nada en iCloud.</p>
+    </section>
     <section class="win-only">
-      <h3>Fotos de iCloud</h3>
+      <h3>Carpeta de iCloud para Windows</h3>
       <div class="group"><label class="row-switch"><span><b>Incluir Fotos de iCloud</b><small>Las que ya no están en el iPhone, desde la app iCloud para Windows</small></span><span class="switch"><input type="checkbox" id="setICloud"><i></i></span></label></div>
       <div class="path-box" id="icloudBox"><svg><use href="#i-cloud"/></svg><span id="icloudInfo"></span></div>
       <div class="btn-row"><button class="ghost small" id="icloudPick">Elegir carpeta…</button><button class="ghost small" id="icloudGet">Instalar iCloud para Windows</button></div>
@@ -192,7 +202,7 @@
       <div class="group">
       <label class="row-switch"><span><b>Original de las fotos editadas</b><small>Además de la versión editada, guarda la foto tal como se hizo</small></span><span class="switch"><input type="checkbox" id="setOrig"><i></i></span></label>
       <label class="row-switch"><span><b>Vídeo de las Live Photos</b><small>Guarda también el clip de 3 s junto a la foto</small></span><span class="switch"><input type="checkbox" id="setLive"><i></i></span></label>
-      <label class="row-switch win-only"><span><b>Abrir al conectar el iPhone</b><small>Se queda junto al reloj y se abre sola al enchufarlo</small></span><span class="switch"><input type="checkbox" id="setAuto"><i></i></span></label>
+      <label class="row-switch"><span><b>Abrir al conectar el iPhone</b><small>Se queda junto al reloj y se abre sola al enchufarlo</small></span><span class="switch"><input type="checkbox" id="setAuto"><i></i></span></label>
       <label class="row-switch"><span><b>Abrir la carpeta al terminar</b><small>Muestra las fotos en el Explorador</small></span><span class="switch"><input type="checkbox" id="setOpenDone"><i></i></span></label>
       <label class="row-switch"><span><b>Actualizar sola</b><small>Busca versiones nuevas en GitHub y se pone al día al volver a abrirla</small></span><span class="switch"><input type="checkbox" id="setUpdate"><i></i></span></label>
       </div>

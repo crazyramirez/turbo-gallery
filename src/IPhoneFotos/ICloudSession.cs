@@ -1,28 +1,78 @@
 using System.Text.Json;
-using Microsoft.Web.WebView2.Core;
 
 namespace IPhoneFotos;
 
-/// <summary>
-/// Habla con Fotos de iCloud usando la sesión que el usuario abrió en la app (página oficial de Apple, la app no
-/// ve la contraseña). Sabe si hay sesión y, por el identificador de cada foto (ZCLOUDASSETGUID del iPhone),
-/// pide a iCloud los enlaces de descarga del original, de la versión editada y del vídeo de la Live Photo.
-/// Solo lee: nunca cambia nada en iCloud.
-/// </summary>
-public sealed class ICloudSession(ICloudView view)
+/// <summary>La ventana de iCloud de cada sistema (WebView2 en Windows, WKWebView en el Mac).</summary>
+public interface ICloudWeb
 {
-    /// <summary>ok | login (falta iniciar sesión) | noweb (cuenta sin acceso por web) | error</summary>
-    public async Task<string> StateAsync(CoreWebView2Environment env)
+    /// <summary>Prepara iCloud.com (escondido) con la sesión guardada de la app.</summary>
+    Task EnsureAsync();
+    /// <summary>Ejecuta un script de la app en www.icloud.com y devuelve su resultado (espera promesas).</summary>
+    Task<JsonElement?> EvalAsync(string js);
+    /// <summary>Enseña la página de Apple para iniciar sesión, con un aviso arriba.</summary>
+    Task ShowLoginAsync(string text);
+    void HideLogin();
+    bool LoginVisible { get; }
+    /// <summary>Borra cookies y datos guardados de la sesión (cerrar sesión en este ordenador).</summary>
+    Task ClearAsync();
+}
+
+/// <summary>
+/// Habla con Fotos de iCloud usando la sesión que el usuario abrió en la app (página oficial de Apple; la app no
+/// ve la contraseña). Sabe si hay sesión, deja entrar y salir y, por el identificador de cada foto
+/// (ZCLOUDASSETGUID del iPhone), pide los enlaces de descarga del original, la versión editada y el vídeo de la
+/// Live Photo. Solo lee: nunca cambia nada en la fototeca de iCloud.
+/// </summary>
+public sealed class ICloudSession(ICloudWeb web)
+{
+    /// <summary>State: ok | login (sin sesión) | noweb (cuenta sin acceso por web) | error.</summary>
+    public sealed record Account(string State, string? Name, string? Email);
+
+    public async Task<Account> AccountAsync()
     {
-        await view.EnsureAsync(env);
-        var v = await view.EvalAsync(Js.Validate);
-        return v is { ValueKind: JsonValueKind.String } s ? s.GetString() ?? "error" : "error";
+        try
+        {
+            await web.EnsureAsync();
+            var v = await web.EvalAsync(Js.Validate);
+            if (v is not { ValueKind: JsonValueKind.Object } o) return new("error", null, null);
+            string? S(string k) => o.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
+            return new(S("state") ?? "error", S("name"), S("email"));
+        }
+        catch (Exception ex) { Store.Log("iCloud estado: " + ex.Message); return new("error", null, null); }
     }
 
-    public async Task<Dictionary<string, CloudRes>?> LookupAsync(CoreWebView2Environment env, List<string> guids)
+    public async Task<string> StateAsync() => (await AccountAsync()).State;
+
+    /// <summary>
+    /// Hace falta sesión: si no la hay, enseña la página de Apple y espera. Devuelve ok, noweb o cancel (se cerró).
+    /// </summary>
+    public async Task<string> LoginAsync(string text)
     {
-        await view.EnsureAsync(env);
-        var v = await view.EvalAsync(Js.Lookup.Replace("__GUIDS__", JsonSerializer.Serialize(guids)));
+        var s = await StateAsync();
+        if (s is "ok" or "noweb") return s;
+        await web.ShowLoginAsync(text);
+        while (web.LoginVisible)
+        {
+            await Task.Delay(2500);
+            if (!web.LoginVisible) break;
+            s = await StateAsync();
+            if (s is "ok" or "noweb") { web.HideLogin(); Store.Log("iCloud: sesión iniciada"); return s; }
+        }
+        return "cancel";
+    }
+
+    /// <summary>Cierra la sesión de iCloud de la app: avisa a Apple y borra los datos guardados en este ordenador.</summary>
+    public async Task LogoutAsync()
+    {
+        try { await web.EnsureAsync(); await web.EvalAsync(Js.Logout); } catch (Exception ex) { Store.Log("iCloud salir: " + ex.Message); }
+        await web.ClearAsync();
+        Store.Log("iCloud: sesión cerrada");
+    }
+
+    public async Task<Dictionary<string, CloudRes>?> LookupAsync(List<string> guids)
+    {
+        await web.EnsureAsync();
+        var v = await web.EvalAsync(Js.Lookup.Replace("__GUIDS__", JsonSerializer.Serialize(guids)));
         if (v is not { ValueKind: JsonValueKind.Object } o || !o.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) return null;
         var map = new Dictionary<string, CloudRes>();
         foreach (var p in o.GetProperty("items").EnumerateObject())
@@ -34,8 +84,9 @@ public sealed class ICloudSession(ICloudView view)
             if (name == null || url == null) continue;
             string? editUrl = S("editUrl");
             string? editName = editUrl == null ? null : EditName(name, S("editType"));
+            string mov = Path.ChangeExtension(name, ".MOV");
             map[p.Name] = new CloudRes(name, L("size"), Fill(url, name),
-                S("liveUrl") == null ? null : Path.ChangeExtension(name, ".MOV"), L("liveSize"), S("liveUrl") is string lu ? Fill(lu, Path.ChangeExtension(name, ".MOV")) : null,
+                S("liveUrl") == null ? null : mov, L("liveSize"), S("liveUrl") is string lu ? Fill(lu, mov) : null,
                 editName, L("editSize"), editUrl == null ? null : Fill(editUrl, editName!),
                 S("medUrl") is string mu ? Fill(mu, "med.jpg") : null);
         }
@@ -67,13 +118,24 @@ public sealed class ICloudSession(ICloudView view)
               const j = await r.json();
               if (!j.dsInfo) return { login: true };
               if (j.dsInfo.isWebAccessAllowed === false || !j.webservices || !j.webservices.ckdatabasews) return { noweb: true };
-              window.__ipf = { at: Date.now(), base: j.webservices.ckdatabasews.url + '/database/1/com.apple.photos.cloud/production/private/records/lookup?remapEnums=true&dsid=' + encodeURIComponent(j.dsInfo.dsid) };
+              window.__ipf = { at: Date.now(), name: j.dsInfo.fullName || null, email: j.dsInfo.primaryEmail || j.dsInfo.appleId || null, base: j.webservices.ckdatabasews.url + '/database/1/com.apple.photos.cloud/production/private/records/lookup?remapEnums=true&dsid=' + encodeURIComponent(j.dsInfo.dsid) };
               return window.__ipf;
             };
             """;
 
         public const string Validate = "(async()=>{" + Setup + """
-              try { const s = await ipfSetup(true); return s.login ? 'login' : s.noweb ? 'noweb' : 'ok'; } catch (e) { return 'error'; }
+              try {
+                const s = await ipfSetup(true);
+                return { state: s.login ? 'login' : s.noweb ? 'noweb' : 'ok', name: s.name || null, email: s.email || null };
+              } catch (e) { return { state: 'error' }; }
+            })()
+            """;
+
+        public const string Logout = """
+            (async()=>{
+              try { await fetch('https://setup.icloud.com/setup/ws/1/logout', { method: 'POST', credentials: 'include', body: JSON.stringify({ trustBrowsers: false, allBrowsers: false }) }); } catch (e) {}
+              window.__ipf = null;
+              return true;
             })()
             """;
 

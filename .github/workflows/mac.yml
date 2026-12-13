@@ -78,6 +78,10 @@ jobs:
           sed -i '' 's/^          //' "$APP/Contents/Info.plist"
           plutil -lint "$APP/Contents/Info.plist"
           chmod +x "$APP/Contents/MacOS/iPhoneFotos"
+          # Ayudante nativo: ventana de iCloud (WKWebView) e icono de la barra de menús.
+          ARCH=${{ matrix.arch }}; [ "$ARCH" = "x64" ] && ARCH=x86_64
+          swiftc -O -target $ARCH-apple-macos12.0 src/IPhoneFotos.Mac/Helper/iCloudHelper.swift -o "$APP/Contents/MacOS/iCloudHelper"
+          file "$APP/Contents/MacOS/iCloudHelper"
           # Firma ad hoc (sin cuenta de desarrollador): necesaria para que arranque en Apple Silicon.
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
@@ -90,6 +94,11 @@ jobs:
           cat out/selftest.txt; grep -q '^ok' out/selftest.txt
           "$BIN" --afc-probe "$PWD/out/probe.txt" || true
           head -5 out/probe.txt || true
+          # El ayudante arranca y responde (sin iniciar sesión en nada).
+          H="out/iPhone Fotos.app/Contents/MacOS/iCloudHelper"
+          (printf '{"id":1,"cmd":"ping"}\n'; sleep 8) | "$H" > out/helper.txt 2>&1 &
+          P=$!; sleep 12; kill $P 2>/dev/null || true
+          cat out/helper.txt; grep -q '"id":1' out/helper.txt
 
       - name: Comprimir
         run: |
