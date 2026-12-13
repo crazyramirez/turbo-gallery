@@ -244,7 +244,7 @@ sealed class MacHost
     async Task DownloadWithICloud(List<string> ids, int n)
     {
         if (!helper.Available) { device.StartDownload(ids, CurrentOptions()); return; }
-        string text = $"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola.";
+        string text = $"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola. Marca «Mantener la sesión iniciada» para no tener que volver a entrar.";
         var st = await icloud.LoginAsync(text);
         if (st == "ok") { device.StartDownload(ids, CurrentOptions()); ShowMain(); await SendICloudAccount(); return; }
         Post(new { type = "dl", phase = "error", msg = st == "noweb" ? NoWebMsg
@@ -261,7 +261,7 @@ sealed class MacHost
 
     async Task ICloudLogin()
     {
-        var st = await icloud.LoginAsync("Inicia sesión con tu Apple ID. Al terminar, vuelve a la app.");
+        var st = await icloud.LoginAsync("Inicia sesión con tu Apple ID. Al terminar, vuelve a la app. Marca «Mantener la sesión iniciada» para no tener que volver a entrar.");
         if (st == "ok") ShowMain();
         if (st == "noweb") Post(new { type = "dl", phase = "error", msg = NoWebMsg });
         await SendICloudAccount();

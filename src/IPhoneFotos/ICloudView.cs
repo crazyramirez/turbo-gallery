@@ -132,6 +132,25 @@ public sealed class ICloudView : Panel, ICloudWeb
         if (n > 0) log($"iCloud: sesión guardada en este ordenador ({n} cookies)");
     }
 
+    /// <summary>Para el registro: cookies de Apple guardadas y de sesión, y nombre y caducidad de las de inicio de
+    /// sesión (WEBAUTH, DS…). Nunca el valor.</summary>
+    public async Task<string> CookieSummaryAsync()
+    {
+        var core = wv.CoreWebView2;
+        if (core == null) return "";
+        int saved = 0, session = 0;
+        var keys = new List<string>();
+        foreach (var c in await core.CookieManager.GetCookiesAsync(null))
+        {
+            var d = c.Domain.TrimStart('.').ToLowerInvariant();
+            if (!(d == "icloud.com" || d.EndsWith(".icloud.com") || d == "apple.com" || d.EndsWith(".apple.com"))) continue;
+            if (c.IsSession) session++; else saved++;
+            if (c.Name.Contains("WEBAUTH", StringComparison.OrdinalIgnoreCase) || c.Name.Contains("-DS-", StringComparison.OrdinalIgnoreCase) || c.Name.StartsWith("X-APPLE-DS", StringComparison.OrdinalIgnoreCase))
+                keys.Add($"{c.Name}@{d}={(c.IsSession ? "sesión" : c.Expires.ToString("yyyy-MM-dd HH:mm"))}");
+        }
+        return $"cookies de Apple: {saved} guardadas, {session} de sesión" + (keys.Count > 0 ? "; " + string.Join(", ", keys) : "; ninguna de inicio de sesión");
+    }
+
     readonly TaskCompletionSource loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Prepara iCloud.com (visible o no) con la sesión guardada de la app.</summary>
@@ -156,6 +175,7 @@ public sealed class ICloudView : Panel, ICloudWeb
         };
         core.DownloadStarting += OnDownload;
         core.NavigationCompleted += (_, _) => loaded.TrySetResult();
+        try { log("iCloud al abrir: " + await CookieSummaryAsync()); } catch { }
         core.Navigate(Home);
         await loaded.Task;
     }

@@ -20,6 +20,9 @@ public interface ICloudWeb
     /// la sesión siga al reabrir o actualizar la app. Solo las de icloud.com y apple.com, en el perfil de la app.
     /// </summary>
     Task PersistAsync();
+    /// <summary>Resumen de las cookies de Apple para el registro: cuántas hay y, de las de la sesión, nombre y
+    /// caducidad. Nunca valores.</summary>
+    Task<string> CookieSummaryAsync() => Task.FromResult("");
 }
 
 /// <summary>
@@ -32,25 +35,68 @@ public interface ICloudWeb
 public sealed class ICloudSession(ICloudWeb web)
 {
     /// <summary>State: ok | login (sin sesión) | noweb (cuenta sin acceso por web) | error.</summary>
-    public sealed record Account(string State, string? Name, string? Email);
+    public sealed record Account(string State, string? Name, string? Email, string? Why = null);
 
     bool warm;
+    int ticks;
+    /// <summary>Marca en disco de que hay una sesión abierta en este ordenador: al arrancar se revisa sola.</summary>
+    static readonly string Marker = Path.Combine(Store.Root, "icloud-session");
+    /// <summary>Cada cuántos minutos se le pregunta a Apple por la sesión mientras la app está abierta.</summary>
+    const int RefreshEvery = 5;
 
     /// <summary>La última comprobación vio la sesión abierta.</summary>
     public bool SignedIn { get; private set; }
 
     /// <summary>
-    /// Vuelve a guardar las cookies de Apple (las renueva mientras se usa la app): se llama cada minuto y justo antes
-    /// de cerrar o actualizar, para que al reabrir quede guardada la última. No va a internet.
+    /// Se llama cada minuto. Mantiene viva la sesión de iCloud aunque la app pase horas en la bandeja: al arrancar,
+    /// si había sesión, la recupera sin esperar a que haga falta; luego le pregunta a Apple cada pocos minutos (como
+    /// hace iCloud.com abierta en un navegador, para que no la cierre por inactividad) y vuelve a guardar las cookies.
     /// </summary>
     public async Task KeepAsync()
+    {
+        if (Interlocked.Exchange(ref keeping, 1) == 1) return;   // la anterior aún no ha terminado
+        try { await KeepCoreAsync(); } finally { Volatile.Write(ref keeping, 0); }
+    }
+
+    int keeping;
+
+    async Task KeepCoreAsync()
+    {
+        ticks++;
+        if (!SignedIn)
+        {
+            if (!warm && File.Exists(Marker))
+            {
+                var a = await AccountAsync();
+                Store.Log(a.State == "ok" ? "iCloud: sesión recuperada al abrir la app" : $"iCloud: no se pudo recuperar la sesión al abrir ({a.State}{(a.Why != null ? ", " + a.Why : "")})");
+            }
+            return;
+        }
+        if (ticks % RefreshEvery == 0)
+        {
+            try
+            {
+                var a = await Validate();
+                if (a.State == "login")
+                {
+                    SignedIn = false;
+                    Store.Log($"iCloud: Apple cerró la sesión ({a.Why ?? "sin motivo"}) · {await web.CookieSummaryAsync()}");
+                    return;
+                }
+            }
+            catch (Exception ex) { Store.Log("iCloud renovar sesión: " + ex.Message); }
+        }
+        await PersistNowAsync();
+    }
+
+    async Task PersistNowAsync()
     {
         if (!SignedIn) return;
         try { await web.PersistAsync(); } catch (Exception ex) { Store.Log("iCloud guardar sesión: " + ex.Message); }
     }
 
-    /// <summary>KeepAsync con tope de tiempo, para cerrar o actualizar sin esperar de más.</summary>
-    public Task KeepBeforeExitAsync() => Task.WhenAny(KeepAsync(), Task.Delay(2000));
+    /// <summary>Guarda la sesión antes de cerrar o actualizar, con tope de tiempo para no esperar de más.</summary>
+    public Task KeepBeforeExitAsync() => Task.WhenAny(PersistNowAsync(), Task.Delay(2000));
 
     public async Task<Account> AccountAsync()
     {
@@ -60,10 +106,17 @@ public sealed class ICloudSession(ICloudWeb web)
             var a = await Validate();
             // Recién abierta la app, iCloud.com puede tardar unos segundos en recuperar la sesión guardada por su
             // cuenta (con «Mantener la sesión iniciada»): se le da ese margen antes de decir que no hay sesión.
+            bool first = !warm;
             for (int k = 0; !warm && a.State == "login" && k < 4; k++) { await Task.Delay(2500); a = await Validate(); }
             warm = true;
+            if (first && a.State != "ok" && File.Exists(Marker))
+                Store.Log($"iCloud: la sesión guardada no vale ({a.State}{(a.Why != null ? ", " + a.Why : "")}) · {await web.CookieSummaryAsync()}");
             if (a.State is "ok" or "login") SignedIn = a.State == "ok";
-            if (a.State == "ok") { try { await web.PersistAsync(); } catch (Exception ex) { Store.Log("iCloud guardar sesión: " + ex.Message); } }
+            if (a.State == "ok")
+            {
+                try { if (!File.Exists(Marker)) File.WriteAllText(Marker, ""); } catch { }
+                await PersistNowAsync();
+            }
             return a;
         }
         catch (Exception ex) { Store.Log("iCloud estado: " + ex.Message); return new("error", null, null); }
@@ -74,7 +127,7 @@ public sealed class ICloudSession(ICloudWeb web)
         var v = await web.EvalAsync(Js.Validate);
         if (v is not { ValueKind: JsonValueKind.Object } o) return new("error", null, null);
         string? S(string k) => o.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
-        return new(S("state") ?? "error", S("name"), S("email"));
+        return new(S("state") ?? "error", S("name"), S("email"), S("why"));
     }
 
     public async Task<string> StateAsync() => (await AccountAsync()).State;
@@ -102,6 +155,7 @@ public sealed class ICloudSession(ICloudWeb web)
     {
         try { await web.EnsureAsync(); await web.EvalAsync(Js.Logout); } catch (Exception ex) { Store.Log("iCloud salir: " + ex.Message); }
         SignedIn = false;
+        try { File.Delete(Marker); } catch { }
         await web.ClearAsync();
         Store.Log("iCloud: sesión cerrada");
     }
@@ -179,9 +233,9 @@ public sealed class ICloudSession(ICloudWeb web)
             const ipfSetup = async (force) => {
               if (!force && window.__ipf && Date.now() - window.__ipf.at < 600000) return window.__ipf;
               const r = await fetch('https://setup.icloud.com/setup/ws/1/validate', { method: 'POST', credentials: 'include', body: 'null' });
-              if (r.status === 401 || r.status === 421 || r.status === 403) return { login: true };
+              if (r.status === 401 || r.status === 421 || r.status === 403) return { login: true, why: 'validate ' + r.status };
               const j = await r.json();
-              if (!j.dsInfo) return { login: true };
+              if (!j.dsInfo) return { login: true, why: 'validate ' + r.status + ' sin cuenta' };
               if (j.dsInfo.isWebAccessAllowed === false || !j.webservices || !j.webservices.ckdatabasews) return { noweb: true };
               window.__ipf = { at: Date.now(), name: j.dsInfo.fullName || null, email: j.dsInfo.primaryEmail || j.dsInfo.appleId || null, base: j.webservices.ckdatabasews.url + '/database/1/com.apple.photos.cloud/production/private/records/lookup?remapEnums=true&dsid=' + encodeURIComponent(j.dsInfo.dsid) };
               return window.__ipf;
@@ -191,8 +245,8 @@ public sealed class ICloudSession(ICloudWeb web)
         public const string Validate = "(async()=>{" + Setup + """
               try {
                 const s = await ipfSetup(true);
-                return { state: s.login ? 'login' : s.noweb ? 'noweb' : 'ok', name: s.name || null, email: s.email || null };
-              } catch (e) { return { state: 'error' }; }
+                return { state: s.login ? 'login' : s.noweb ? 'noweb' : 'ok', name: s.name || null, email: s.email || null, why: s.why || null };
+              } catch (e) { return { state: 'error', why: String(e).slice(0, 120) }; }
             })()
             """;
 

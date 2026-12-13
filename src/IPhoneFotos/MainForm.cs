@@ -384,7 +384,7 @@ public sealed class MainForm : Form
     async Task DownloadWithICloud(List<string> ids, int n)
     {
         if (webEnv == null) return;
-        string text = $"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola.";
+        string text = $"Inicia sesión en iCloud para bajar {(n == 1 ? "la foto que solo está" : $"las {n:N0} fotos que solo están")} en iCloud. La descarga empezará sola. Marca «Mantener la sesión iniciada» para no tener que volver a entrar.";
         bool wasHidden = !web.Visible;
         web.Visible = false;
         var st = await icloud.LoginAsync(text);
@@ -409,7 +409,7 @@ public sealed class MainForm : Form
     {
         if (webEnv == null) return;
         web.Visible = false;
-        var st = await icloud.LoginAsync("Inicia sesión con tu Apple ID. Al terminar volverás sola a la app.");
+        var st = await icloud.LoginAsync("Inicia sesión con tu Apple ID. Al terminar volverás sola a la app. Marca «Mantener la sesión iniciada» para no tener que volver a entrar.");
         web.Visible = true;
         if (st == "noweb") PostJson(new { type = "dl", phase = "error", msg = NoWebMsg });
         await SendICloudAccount();
