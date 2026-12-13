@@ -827,8 +827,10 @@ function openLb(i) {
   LB.idx = i; LB.ready = null;
   const it = S.view[i];
   lb.hidden = false;
-  $('#lbTitle').textContent = it.n;
+  $('#lbTitle').innerHTML = (it.fv ? `<span class="lb-fav" title="Favorita en el iPhone">${icon('i-heart')}</span>` : '') + esc(it.n);
+  $('#lbHeart').hidden = !it.fv;
   const bits = [cap(fmtFull.format(new Date(it.t))), bytes(itemBytes(it))];
+  if (it.fv) bits.push('Favorita');
   if (it.lv) bits.push('Live Photo');
   if (it.ed) bits.push('Editada');
   if (it.dl) bits.push('Ya está en el PC');
