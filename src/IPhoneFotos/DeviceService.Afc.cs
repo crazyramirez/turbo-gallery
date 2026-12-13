@@ -328,7 +328,9 @@ public sealed partial class DeviceService
             bool changed = false;
             foreach (var f in recheck)
             {
-                var names = afc!.ReadDir("/DCIM/" + f).Where(n => !n.StartsWith('.') && IsMedia(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> names;
+                try { names = afc!.ReadDir("/DCIM/" + f).Where(n => !n.StartsWith('.') && IsMedia(n)).ToHashSet(StringComparer.OrdinalIgnoreCase); }
+                catch (AfcException) { continue; }   // carpeta que el iPhone no deja leer
                 var known = items.Values.Where(i => i.Src == null && i.Folder == f && !i.Edited).Select(i => i.Name);
                 if (!names.SetEquals(known)) { changed = true; break; }
             }

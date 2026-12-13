@@ -52,6 +52,23 @@ static class AfcProbe
                     int o = Imaging.ReadOrientation(head, Path.GetExtension(name));
                     W($"  {name}: {size / 1024} KB birth={bt:yyyy-MM-dd HH:mm} mtime={mt:yyyy-MM-dd HH:mm} info={tInfo}ms 64KB={tHead}ms todo={tAll}ms ({(all.Length == size ? "completo" : "INCOMPLETO")}) giro(64KB)={o}");
                 }
+                if (Environment.GetEnvironmentVariable("PROBE_FAV") == "1")
+                {
+                    void T2(string path, int depth)
+                    {
+                        List<string> l;
+                        try { l = afc.ReadDir(path); } catch (Exception ex) { W($"{path}: {ex.Message}"); return; }
+                        W($"{path}: {l.Count} → {string.Join(", ", l.OrderBy(x => x).Take(6))}");
+                        if (depth > 0) foreach (var c in l.OrderBy(x => x).Take(2))
+                            try { if (afc.Info(path + "/" + c).GetValueOrDefault("st_ifmt") == "S_IFDIR") T2(path + "/" + c, depth - 1); else W($"   {c}: {afc.Info(path + "/" + c)["st_size"]} B"); } catch { }
+                    }
+                    T2("/PhotoData/Metadata", 3);
+                    T2("/PhotoData/AlbumsMetadata", 0);
+                    var hdr = afc.ReadRange("/PhotoData/Photos.sqlite", 0, 100);
+                    int ps = hdr[16] << 8 | hdr[17]; if (ps == 1) ps = 65536;
+                    W($"sqlite: page={ps} pages={(hdr[28] << 24 | hdr[29] << 16 | hdr[30] << 8 | hdr[31])} size={afc.Info("/PhotoData/Photos.sqlite")["st_size"]} wal={afc.Info("/PhotoData/Photos.sqlite-wal")["st_size"]}");
+                    return;
+                }
                 foreach (var pf in new[] { "/PhotoData/Photos.sqlite", "/PhotoData/Photos.sqlite-wal", "/PhotoData/Photos.sqlite-shm" })
                     try { var i2 = afc.Info(pf); W($"{pf}: {long.Parse(i2["st_size"]) / 1024} KB mtime={DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(i2["st_mtime"]) / 1_000_000).LocalDateTime:yyyy-MM-dd HH:mm}"); }
                     catch (Exception ex) { W($"{pf}: {ex.Message}"); }
