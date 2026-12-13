@@ -245,6 +245,7 @@ public sealed partial class DeviceService : IDisposable
             if (job != null) { DownloadStep(); return true; }
             if (scanning) { ScanStep(); return true; }
             AfcBackground();
+            FavTick();
             return false;
         }
         if (job != null) { DownloadStep(); ThumbStep(wantVisible, 2); return true; }
@@ -381,6 +382,7 @@ public sealed partial class DeviceService : IDisposable
         afc = null;
         afcThumbs?.Dispose();
         afcThumbs = null;
+        ResetFavorites();
         if (indexDirty && serial != "" && items.Count > 0) { indexDirty = false; try { SaveIndex(); } catch { } }
         scanning = false; curEnum = null; folderQueue.Clear();
         foreach (var it in items.Values) { it.File = null; it.AfcPath = null; }
@@ -592,6 +594,7 @@ public sealed partial class DeviceService : IDisposable
             unseen.Clear();
         }
         Store.Log($"carrete leído: {items.Count} elementos en {scanClock.Elapsed.TotalSeconds:0.0}s");
+        if (afc != null) ApplyFavorites(favSet, favStamp);   // fotos nuevas que ya eran favoritas
         SetState("ready");
         SendScan();
         if (partial)

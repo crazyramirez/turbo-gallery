@@ -28,6 +28,8 @@ public sealed class MediaItem
     [JsonPropertyName("hq")] public bool Hq { get; set; }
     /// <summary>Orientación EXIF (1-8) de la foto; 0 = aún no se sabe. La miniatura del iPhone viene sin girar.</summary>
     [JsonPropertyName("o")] public int O { get; set; }
+    /// <summary>Marcada con el corazón (Favoritas) en la app Fotos del iPhone.</summary>
+    [JsonPropertyName("fv")] public bool Fav { get; set; }
 
     /// <summary>Origen: null = iPhone, "c" = Fotos de iCloud (carpeta del PC).</summary>
     [JsonPropertyName("src")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Src { get; set; }

@@ -292,6 +292,17 @@ public sealed class Afc : IDisposable
         try { Call(OpFileClose, h); } catch (AfcException) { }
     }
 
+    /// <summary>Lee de un archivo ya abierto: <paramref name="len"/> bytes desde <paramref name="pos"/>.</summary>
+    public byte[] ReadAt(ulong handle, long pos, int len)
+    {
+        Seek(handle, pos);
+        var buf = new byte[len];
+        int got = 0;
+        while (got < len) { int n = Read(handle, buf, got, len - got); if (n <= 0) break; got += n; }
+        if (got < len) Array.Resize(ref buf, got);
+        return buf;
+    }
+
     /// <summary>Lee <paramref name="len"/> bytes desde <paramref name="pos"/> (o hasta el final).</summary>
     public byte[] ReadRange(string path, long pos, int len)
     {

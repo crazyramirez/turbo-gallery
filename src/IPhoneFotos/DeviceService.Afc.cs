@@ -45,6 +45,7 @@ public sealed partial class DeviceService
                 battery = bat;
                 lastAfcError = "";
                 Store.Log($"conectado (canal directo): {devName} bat={battery}");
+                ResetFavorites();
                 afcThumbs = new AfcThumbs(d);
                 afcThumbs.Finished += () => wake.Set();
                 OnConnectedAfc();

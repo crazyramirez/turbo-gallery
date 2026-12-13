@@ -15,6 +15,11 @@
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></g></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></g></symbol>
+  <symbol id="i-heart-o" viewBox="0 0 24 24"><path d="M12 19.6l-1-.9C6.7 14.9 4 12.4 4 9.4 4 7 5.9 5.1 8.3 5.1c1.4 0 2.8.7 3.7 1.8.9-1.1 2.3-1.8 3.7-1.8C18.1 5.1 20 7 20 9.4c0 3-2.7 5.5-7 9.3l-1 .9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6"/><path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3M21 7V4.5A1.5 1.5 0 0 0 19.5 3M3 17v2.5A1.5 1.5 0 0 0 4.5 21M21 17v2.5a1.5 1.5 0 0 1-1.5 1.5"/></g></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3l-1.2-1.1C6.4 15.3 3.5 12.6 3.5 9.3 3.5 6.6 5.6 4.5 8.3 4.5c1.5 0 3 .7 3.7 1.9.8-1.2 2.2-1.9 3.7-1.9 2.7 0 4.8 2.1 4.8 4.8 0 3.3-2.9 6-7.3 9.9L12 20.3z" fill="currentColor"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.2 18.5h10.3a4 4 0 0 0 .6-7.96A5.6 5.6 0 0 0 7.4 9.3a4.6 4.6 0 0 0-.2 9.2z" fill="currentColor"/></symbol>
   <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="1.4 2.3"/></symbol>
   <symbol id="i-expand" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -31,7 +36,7 @@
   <symbol id="i-bat" viewBox="0 0 28 14"><rect x="1" y="1" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".7"/><rect x="25.2" y="4.6" width="1.8" height="4.8" rx=".9" fill="currentColor" opacity=".7"/></symbol>
 </svg>
 
-<header class="top">
+<aside class="side" id="side">
   <div class="device" id="device">
     <div class="dev-icon"><svg><use href="#i-phone"/></svg><i class="dot" id="devDot"></i></div>
     <div class="dev-text">
@@ -43,83 +48,93 @@
     <div class="scan-text" id="scanText"></div>
     <div class="scan-bar"><i id="scanBar"></i></div>
   </div>
-  <div class="top-actions">
-    <button class="pill-btn" id="btnICloud" title="Ver tus fotos de iCloud (también las que ya no están en el iPhone)"><svg><use href="#i-cloud"/></svg><span>iCloud</span></button>
-    <button class="icon-btn" id="btnRescan" title="Volver a leer el iPhone" aria-label="Volver a leer el iPhone"><svg><use href="#i-refresh"/></svg></button>
-    <button class="icon-btn" id="btnSettings" title="Ajustes" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button>
-  </div>
-</header>
 
-<section class="filters" id="filters">
-  <div class="ranges" id="ranges" role="tablist" aria-label="Rango de fechas"></div>
-  <div class="row2">
-    <div class="seg" id="types" role="tablist" aria-label="Tipo">
-      <button data-type="all">Todo</button>
-      <button data-type="p">Fotos</button>
-      <button data-type="v">Vídeos</button>
-      <button data-type="sh">Capturas</button>
+  <nav class="side-nav" id="filters">
+    <div class="side-h">Biblioteca</div>
+    <div class="nav-list" id="types" role="tablist" aria-label="Tipo">
+      <button data-type="all"><svg><use href="#i-grid"/></svg><span>Todo</span></button>
+      <button data-type="p"><svg><use href="#i-photo"/></svg><span>Fotos</span></button>
+      <button data-type="v"><svg><use href="#i-video"/></svg><span>Vídeos</span></button>
+      <button data-type="fav" title="Las marcadas con el corazón en la app Fotos del iPhone"><svg><use href="#i-heart-o"/></svg><span>Favoritas</span></button>
+      <button data-type="sh"><svg><use href="#i-shot"/></svg><span>Capturas</span></button>
     </div>
-    <span class="vsep" aria-hidden="true"></span>
-    <label class="switch-label" title="Esconde lo que ya bajaste a este PC">
+    <div class="side-h">Periodo</div>
+    <div class="nav-list ranges" id="ranges" role="tablist" aria-label="Rango de fechas"></div>
+    <div class="custom" id="custom" hidden>
+      <label>Desde <input type="date" id="cFrom"></label>
+      <label>Hasta <input type="date" id="cTo"></label>
+      <span class="muted" id="cHint">Deja «Hasta» vacío para llegar a hoy.</span>
+    </div>
+    <label class="switch-label side-switch" title="Esconde lo que ya bajaste a este PC">
+      <span>Solo las no descargadas</span>
       <span class="switch"><input type="checkbox" id="hideDone"><i></i></span>
-      Solo las no descargadas
     </label>
+  </nav>
+
+  <div class="side-foot">
+    <button class="nav-item" id="btnICloud" title="Ver tus fotos de iCloud (también las que ya no están en el iPhone)"><svg class="c-cloud"><use href="#i-cloud"/></svg><span>iCloud</span></button>
+    <button class="nav-item" id="btnSettings" title="Ajustes"><svg><use href="#i-gear"/></svg><span>Ajustes</span></button>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="top">
+    <div class="view-title">
+      <h1 id="viewTitle">Fotos</h1>
+      <div class="view-sub" id="viewSub"></div>
+    </div>
     <div class="spacer"></div>
-    <button class="ghost small" id="btnSort"><svg><use href="#i-sort"/></svg><span id="sortLabel">Recientes primero</span></button>
-    <span class="vsep" aria-hidden="true"></span>
-    <div class="zoom" title="Tamaño de las miniaturas">
-      <svg><use href="#i-img-s"/></svg>
-      <input type="range" id="tile" aria-label="Tamaño de las miniaturas" min="90" max="280" step="10" value="150">
-      <svg><use href="#i-img-l"/></svg>
-    </div>
-  </div>
-  <div class="custom" id="custom" hidden>
-    <svg><use href="#i-cal"/></svg>
-    <label>Desde <input type="date" id="cFrom"></label>
-    <label>Hasta <input type="date" id="cTo"></label>
-    <span class="muted" id="cHint">Deja «Hasta» vacío para llegar a hoy.</span>
-  </div>
-</section>
-
-<div class="tip" id="tip" hidden>
-  <div class="tip-icon"><svg><use href="#i-spark"/></svg></div>
-  <div class="tip-text"><b>Máxima calidad y velocidad:</b> en el iPhone abre <b>Ajustes › Apps › Fotos</b> y, abajo del todo, en <b>Transferir a Mac o PC</b>, elige <b>Mantener originales</b>. Así se copian los archivos tal cual, sin convertir.</div>
-  <button class="ghost small" id="tipOk">Entendido</button>
-</div>
-
-<main class="grid-wrap">
-  <div class="scroller" id="scroller" tabindex="-1">
-    <div class="canvas" id="canvas"></div>
-    <div class="marquee" id="marquee" hidden></div>
-  </div>
-  <div class="bubble" id="bubble"></div>
-  <div class="empty" id="empty" hidden></div>
-</main>
-
-<footer class="bar" id="bar">
-  <div class="bar-main" id="barMain">
-    <div class="sel-info">
-      <div class="sel-count" id="selCount"></div>
-      <div class="sel-actions" id="selActions">
-        <button class="link" id="btnAll">Seleccionar todo</button>
-        <button class="link" id="btnNone">Quitar selección</button>
+    <div class="tb-ctl">
+      <button class="tb-btn" id="btnSort" title="Cambiar el orden"><svg><use href="#i-sort"/></svg><span id="sortLabel">Recientes primero</span></button>
+      <div class="zoom" title="Tamaño de las miniaturas">
+        <svg><use href="#i-img-s"/></svg>
+        <input type="range" id="tile" aria-label="Tamaño de las miniaturas" min="90" max="280" step="10" value="150">
+        <svg><use href="#i-img-l"/></svg>
       </div>
+      <button class="icon-btn" id="btnRescan" title="Volver a leer el iPhone" aria-label="Volver a leer el iPhone"><svg><use href="#i-refresh"/></svg></button>
     </div>
-    <button class="dest" id="btnDest" title="Cambiar carpeta de destino">
-      <svg><use href="#i-folder"/></svg>
-      <span class="dest-text"><small>Guardar en</small><span id="destPath"></span></span>
-    </button>
-    <button class="primary" id="btnDownload"><svg><use href="#i-down"/></svg><span id="dlLabel">Descargar</span></button>
+  </header>
+
+  <div class="tip" id="tip" hidden>
+    <div class="tip-icon"><svg><use href="#i-spark"/></svg></div>
+    <div class="tip-text"><b>Máxima calidad y velocidad:</b> en el iPhone abre <b>Ajustes › Apps › Fotos</b> y, abajo del todo, en <b>Transferir a Mac o PC</b>, elige <b>Mantener originales</b>. Así se copian los archivos tal cual, sin convertir.</div>
+    <button class="ghost small" id="tipOk">Entendido</button>
   </div>
-  <div class="bar-prog" id="barProg" hidden>
-    <div class="prog">
-      <div class="prog-line"><b id="pTitle"></b><span class="muted ellip" id="pName"></span></div>
-      <div class="prog-bar"><i id="pBar"></i></div>
-      <div class="prog-sub" id="pSub"></div>
+
+  <main class="grid-wrap">
+    <div class="scroller" id="scroller" tabindex="-1">
+      <div class="canvas" id="canvas"></div>
+      <div class="marquee" id="marquee" hidden></div>
     </div>
-    <div class="prog-actions" id="pActions"></div>
-  </div>
-</footer>
+    <div class="bubble" id="bubble"></div>
+    <div class="empty" id="empty" hidden></div>
+  </main>
+
+  <footer class="bar" id="bar">
+    <div class="bar-main" id="barMain">
+      <div class="sel-info">
+        <div class="sel-count" id="selCount"></div>
+        <div class="sel-actions" id="selActions">
+          <button class="link" id="btnAll">Seleccionar todo</button>
+          <button class="link" id="btnNone">Quitar selección</button>
+        </div>
+      </div>
+      <button class="dest" id="btnDest" title="Cambiar carpeta de destino">
+        <svg><use href="#i-folder"/></svg>
+        <span class="dest-text"><small>Guardar en</small><span id="destPath"></span></span>
+      </button>
+      <button class="primary" id="btnDownload"><svg><use href="#i-down"/></svg><span id="dlLabel">Descargar</span></button>
+    </div>
+    <div class="bar-prog" id="barProg" hidden>
+      <div class="prog">
+        <div class="prog-line"><b id="pTitle"></b><span class="muted ellip" id="pName"></span></div>
+        <div class="prog-bar"><i id="pBar"></i></div>
+        <div class="prog-sub" id="pSub"></div>
+      </div>
+      <div class="prog-actions" id="pActions"></div>
+    </div>
+  </footer>
+</div>
 
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="drawer" aria-hidden="true">

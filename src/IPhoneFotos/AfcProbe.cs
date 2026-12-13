@@ -52,6 +52,65 @@ static class AfcProbe
                     int o = Imaging.ReadOrientation(head, Path.GetExtension(name));
                     W($"  {name}: {size / 1024} KB birth={bt:yyyy-MM-dd HH:mm} mtime={mt:yyyy-MM-dd HH:mm} info={tInfo}ms 64KB={tHead}ms todo={tAll}ms ({(all.Length == size ? "completo" : "INCOMPLETO")}) giro(64KB)={o}");
                 }
+                if (Environment.GetEnvironmentVariable("PROBE_THUMB") == "1")
+                {
+                    foreach (var e in afc.ReadDir("/PhotoData/Thumbnails").Where(x => !x.StartsWith('.')).OrderBy(x => x))
+                    {
+                        var inf = afc.Info("/PhotoData/Thumbnails/" + e);
+                        W($"  T/{e}: {inf.GetValueOrDefault("st_ifmt")} {inf.GetValueOrDefault("st_size")}");
+                    }
+                    var cfg = afc.ReadRange("/PhotoData/Thumbnails/thumbnailConfiguration", 0, 4096);
+                    W("config: " + Convert.ToHexString(cfg[..Math.Min(cfg.Length, 600)]));
+                    return;
+                    // Latencia: 40 miniaturas 5005.JPG, en serie y con varias conexiones.
+                    var lf = folders.Where(x => x.EndsWith("APPLE")).OrderByDescending(x => x).First();
+                    var names = afc.ReadDir("/DCIM/" + lf).Where(x => x.EndsWith(".JPG") || x.EndsWith(".HEIC") || x.EndsWith(".MOV") || x.EndsWith(".PNG")).Take(40).ToList();
+                    W($"carpeta {lf}: {names.Count}");
+                    var paths = names.Select(n => $"/PhotoData/Thumbnails/V2/DCIM/{lf}/{n}/5005.JPG").ToList();
+                    try { W("  dir miniatura: " + string.Join(", ", afc.ReadDir($"/PhotoData/Thumbnails/V2/DCIM/{lf}/{names[0]}"))); } catch (Exception ex) { W("  " + ex.Message); }
+                    long bytes = 0; int ok = 0;
+                    var st = Stopwatch.StartNew();
+                    long tOpen = 0, tRead = 0;
+                    foreach (var pth in paths)
+                    {
+                        try
+                        {
+                            var t0 = st.ElapsedTicks;
+                            ulong h = afc.Open(pth);
+                            var t1 = st.ElapsedTicks;
+                            var b = afc.ReadAt(h, 0, 1 << 20);
+                            afc.Close(h);
+                            tOpen += t1 - t0; tRead += st.ElapsedTicks - t1;
+                            bytes += b.Length; ok++;
+                        }
+                        catch { }
+                    }
+                    W($"serie: {ok} en {st.ElapsedMilliseconds} ms ({bytes / 1024} KB), abrir {tOpen * 1000 / Stopwatch.Frequency} ms, leer+cerrar {tRead * 1000 / Stopwatch.Frequency} ms");
+                    foreach (int n in new[] { 3, 6, 10 })
+                    {
+                        var conns = Enumerable.Range(0, n).Select(_ => DeviceService.OpenAfc(d).Item1!).ToList();
+                        st.Restart();
+                        int idx = -1;
+                        Parallel.For(0, n, w => { int k; while ((k = Interlocked.Increment(ref idx)) < paths.Count) { try { conns[w].ReadRange(paths[k], 0, 1 << 20); } catch { } } });
+                        W($"{n} conexiones: {st.ElapsedMilliseconds} ms");
+                        foreach (var c in conns) c.Dispose();
+                    }
+                    return;
+                }
+                if (Environment.GetEnvironmentVariable("PROBE_SQL") == "1")
+                {
+                    var swq = Stopwatch.StartNew();
+                    ulong hh = afc.Open("/PhotoData/Photos.sqlite");
+                    var walLen = long.Parse(afc.Info("/PhotoData/Photos.sqlite-wal")["st_size"]);
+                    var db = new RemoteSqlite((pos, len) => afc.ReadAt(hh, pos, len), afc.ReadRange("/PhotoData/Photos.sqlite-wal", 0, (int)walLen));
+                    var master = db.Scan(1).ToList();
+                    W($"master: {master.Count} filas, {swq.ElapsedMilliseconds} ms, {db.PagesRead} páginas");
+                    foreach (var r in master)
+                        if (r.Length >= 5 && r[4] is string sq && (sq.Contains("ZFAVORITE") || (r[0] as string == "table" && (r[1] as string)?.StartsWith("ZASSET") == true)))
+                            W($"  {r[0]} {r[1]} root={r[3]}: {(sq.Length > 200 ? sq[..200] + "…" : sq)}");
+                    afc.Close(hh);
+                    return;
+                }
                 if (Environment.GetEnvironmentVariable("PROBE_FAV") == "1")
                 {
                     void T2(string path, int depth)

@@ -24,7 +24,7 @@ window.MockBackend = {
       items.push({
         id: 'm' + i, n: `IMG_${num}.${ext}`, f: `${100 + Math.floor(i / 1000)}APPLE`,
         s: k === 'v' ? Math.round(8e6 + rnd() * 380e6) : Math.round(sh ? 6e5 + rnd() * 2e6 : 1.4e6 + rnd() * 3e6),
-        t: Math.round(t), k, sh, ed: rnd() < 0.04, lv: k === 'p' && !sh && rnd() < 0.55 ? 'mv' + i : undefined,
+        t: Math.round(t), k, sh, ed: rnd() < 0.04, fv: rnd() < 0.08, lv: k === 'p' && !sh && rnd() < 0.55 ? 'mv' + i : undefined,
         ls: 2.5e6, th: false, dl: rnd() < 0.15 && age > 40 * 864e5,
       });
     }

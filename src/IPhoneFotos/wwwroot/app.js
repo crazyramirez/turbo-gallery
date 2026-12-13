@@ -77,7 +77,7 @@ const RANGES = [
   { id: '3m', label: '3 meses' },
   { id: '6m', label: '6 meses' },
   { id: '1y', label: '1 año' },
-  { id: 'all', label: 'Todo' },
+  { id: 'all', label: 'Desde siempre' },
   { id: 'custom', label: 'Fechas…' },
 ];
 const RANGE_NAMES = { last: 'desde tu última descarga', '24h': 'en las últimas 24 horas', '48h': 'en las últimas 48 horas', '1w': 'en la última semana', '2w': 'en las últimas 2 semanas', '1m': 'en el último mes', '3m': 'en los últimos 3 meses', '6m': 'en los últimos 6 meses', '1y': 'en el último año', all: 'en el iPhone', custom: 'entre esas fechas' };
@@ -103,7 +103,7 @@ function bounds(id) {
     default: return [-Infinity, Infinity];
   }
 }
-const typeOk = (it, type) => type === 'all' || (type === 'p' ? it.k === 'p' : type === 'v' ? it.k === 'v' : it.sh);
+const typeOk = (it, type) => type === 'all' || (type === 'p' ? it.k === 'p' : type === 'v' ? it.k === 'v' : type === 'fav' ? !!it.fv : it.sh);
 const itemBytes = (it) => it.s + (S.settings.live && it.lv ? it.ls || 0 : 0);
 
 // ---------------- DOM ----------------
@@ -261,7 +261,7 @@ function save() {
 }
 
 // ---------------- rejilla virtual ----------------
-const PAD = 20, GAP = 4, HEAD = 52, GROUP_GAP = 14;
+const PAD = 28, GAP = 4, HEAD = 52, GROUP_GAP = 14;
 let L = { rows: [], height: 0, cols: 1, size: 150 };
 function layout() {
   const W = Math.max(200, scroller.clientWidth - PAD * 2);
@@ -334,7 +334,7 @@ function tileEl() {
   if (e) return e;
   const t = el('div', 'tile');
   t.innerHTML = `<div class="ph"></div><img alt="" decoding="async" draggable="false"><span class="chk">${icon('i-check')}</span>` +
-    `<span class="badge b-cloud" title="En iCloud (no está en el iPhone)">${icon('i-cloud')}</span><span class="badge b-live" title="Live Photo">${icon('i-live')}</span><span class="badge b-vid">${icon('i-play')}<span></span></span>` +
+    `<span class="badge b-cloud" title="En iCloud (no está en el iPhone)">${icon('i-cloud')}</span><span class="badge b-live" title="Live Photo">${icon('i-live')}</span><span class="badge b-vid">${icon('i-play')}<span></span></span><span class="b-fav" title="Favorita en el iPhone">${icon('i-heart')}</span>` +
     `<span class="badge b-dl" title="Ya está en el PC">${icon('i-check')}</span><button class="zbtn" title="Ver en grande">${icon('i-expand')}</button>`;
   const img = t.children[1];
   img.addEventListener('load', () => t.classList.add('loaded'));
@@ -449,6 +449,7 @@ function fillTile(t, it, i) {
   t.classList.toggle('video', it.k === 'v');
   t.classList.toggle('live', !!it.lv);
   t.classList.toggle('cloud', it.src === 'c');
+  t.classList.toggle('fav', !!it.fv);
   t.classList.toggle('dl', !!it.dl);
 }
 
@@ -593,6 +594,7 @@ $('#btnNone').addEventListener('click', selectNone);
 
 // ---------------- barra inferior ----------------
 function selectionIds() { return S.sel.size ? S.view.filter((i) => S.sel.has(i.id)).map((i) => i.id) : S.view.map((i) => i.id); }
+function itemsBytes() { let t = 0; for (const it of S.view) t += itemBytes(it); return t; }
 function updateBar() {
   const connected = hasLib();
   let n = 0, b = 0;
@@ -603,6 +605,10 @@ function updateBar() {
   if (!connected) sc.innerHTML = '<span class="muted">Conecta tu iPhone para empezar</span>';
   else if (S.sel.size) sc.innerHTML = `<b>${nf.format(n)}</b> ${n === 1 ? 'seleccionada' : 'seleccionadas'} <span class="muted">· ${bytes(b)}</span>`;
   else sc.innerHTML = total ? `<b>${nf.format(total)}</b> ${total === 1 ? 'elemento' : 'elementos'} ${RANGE_NAMES[S.settings.range] || ''} <span class="muted">· ${bytes(tb)}</span>` : '<span class="muted">Nada que mostrar con estos filtros</span>';
+  $('#bar').hidden = !connected && !S.dl;
+  const TYPE_TITLES = { all: 'Biblioteca', p: 'Fotos', v: 'Vídeos', fav: 'Favoritas', sh: 'Capturas' };
+  $('#viewTitle').textContent = connected ? TYPE_TITLES[S.settings.type] || 'Biblioteca' : 'iPhone Fotos';
+  $('#viewSub').innerHTML = connected ? (total ? `<b>${nf.format(total)}</b> ${total === 1 ? 'elemento' : 'elementos'} ${RANGE_NAMES[S.settings.range] || ''} · ${bytes(tb || itemsBytes())}` : `Nada ${RANGE_NAMES[S.settings.range] || ''} con estos filtros`) : '';
   $('#btnAll').hidden = !connected || !total || n === total;
   $('#btnAll').textContent = S.sel.size ? `Seleccionar las ${nf.format(total)}` : 'Seleccionar todo';
   $('#btnNone').hidden = !S.sel.size;
@@ -622,6 +628,7 @@ function startDownload(ids) {
 
 function showProgress() {
   const d = S.dl;
+  if (d) $('#bar').hidden = false;
   $('#barMain').hidden = !!d;
   $('#barProg').hidden = !d;
   if (!d) return;
@@ -732,6 +739,7 @@ function updateHeader() {
       : s.state === 'driver' ? 'iPhone enchufado sin acceso: desenchúfalo y vuelve a enchufarlo' : 'iPhone no conectado';
     $('#btnRescan').hidden = false;
     $('#filters').hidden = false;
+    document.body.classList.remove('nolib');
     $('#tip').hidden = true;
     return;
   }
@@ -750,6 +758,7 @@ function updateHeader() {
     sub = bits.join('<span style="opacity:.4">·</span>');
   }
   $('#devSub').innerHTML = sub;
+  document.body.classList.toggle('nolib', !connected && !S.map.size);
   $('#btnRescan').hidden = !connected;
   $('#filters').hidden = !connected;
   $('#tip').hidden = !connected || S.settings.tipDismissed;
