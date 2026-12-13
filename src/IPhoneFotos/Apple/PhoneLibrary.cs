@@ -14,6 +14,8 @@ public static class PhoneLibrary
         long Pk, string Uuid, string Dir, string File, long T, bool Video, bool Shot, bool Live, bool Fav,
         int W, int H, string? OrigName, long OrigSize)
     {
+        /// <summary>Identificador de la foto en Fotos de iCloud (ZCLOUDASSETGUID), para pedir el original.</summary>
+        public string? CloudGuid { get; init; }
         /// <summary>Carpeta y archivo tal como aparecen en /DCIM (p. ej. 198APPLE/IMG_8851.JPG).</summary>
         public string Key => Dir[(Dir.LastIndexOf('/') + 1)..] + "/" + File;
         /// <summary>Miniatura de 360×480 que guarda el propio iPhone, ya girada y con las ediciones.</summary>
@@ -61,7 +63,7 @@ public static class PhoneLibrary
             int iUuid = c.IndexOf("ZUUID"), iDir = c.IndexOf("ZDIRECTORY"), iFile = c.IndexOf("ZFILENAME"),
                 iDate = c.IndexOf("ZDATECREATED"), iKind = c.IndexOf("ZKIND"), iSub = c.IndexOf("ZKINDSUBTYPE"),
                 iW = c.IndexOf("ZWIDTH"), iH = c.IndexOf("ZHEIGHT"), iFav = c.IndexOf("ZFAVORITE"),
-                iTrash = c.IndexOf("ZTRASHEDSTATE"), iHidden = c.IndexOf("ZHIDDEN"), iVis = c.IndexOf("ZVISIBILITYSTATE");
+                iCloudGuid = c.IndexOf("ZCLOUDASSETGUID"), iTrash = c.IndexOf("ZTRASHEDSTATE"), iHidden = c.IndexOf("ZHIDDEN"), iVis = c.IndexOf("ZVISIBILITYSTATE");
             if (iDir < 0 || iFile < 0 || iDate < 0) throw new InvalidDataException("columnas no encontradas");
 
             static long L(object?[] r, int i) => Lv(r, i);
@@ -84,7 +86,7 @@ public static class PhoneLibrary
                 long sub = L(r, iSub);
                 list.Add(new Asset(pk, S(r, iUuid) ?? pk.ToString(), S(r, iDir)!, S(r, iFile)!,
                     (long)((978307200 + D(r, iDate)) * 1000), L(r, iKind) == 1, sub == 10, sub == 2, L(r, iFav) != 0,
-                    (int)L(r, iW), (int)L(r, iH), o.name, o.size));
+                    (int)L(r, iW), (int)L(r, iH), o.name, o.size) { CloudGuid = S(r, iCloudGuid) });
             }
             log?.Invoke($"fototeca: {list.Count} (fotos {tAssets} ms, total {sw.ElapsedMilliseconds} ms, {db.PagesRead} páginas)");
             return list;

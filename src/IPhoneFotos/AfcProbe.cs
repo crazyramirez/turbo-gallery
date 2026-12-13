@@ -55,6 +55,7 @@ static class AfcProbe
                 if (Environment.GetEnvironmentVariable("PROBE_LIB") == "1")
                 {
                     var lib = PhoneLibrary.Read(afc, () => DeviceService.OpenAfc(d).Item1, int.Parse(Environment.GetEnvironmentVariable("PROBE_N") ?? "9"), false, W);
+            W($"  con guid de iCloud: {lib.Count(x => !string.IsNullOrEmpty(x.CloudGuid))} de {lib.Count}; ej.: {string.Join(", ", lib.Where(x => x.CloudGuid != null).Take(2).Select(x => x.CloudGuid!.Length + " car."))}");
                     var local = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var f in folders.Where(x => !x.StartsWith('.')))
                         try { foreach (var n in afc.ReadDir("/DCIM/" + f)) local.Add(f + "/" + n); } catch (AfcException) { }
