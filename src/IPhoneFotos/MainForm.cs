@@ -80,6 +80,16 @@ public sealed class MainForm : Form
         }, PostJson);
         device.ResolveCloud = ResolveCloud;
         updater = new Updater(OnUpdate, () => (bool?)settings["autoUpdate"] ?? true);
+        // Cada minuto: si hay versión nueva lista y no molesta, se pone sola (ver Updater.ShouldInstall).
+        var autoUpd = new System.Windows.Forms.Timer { Interval = 60_000 };
+        autoUpd.Tick += (_, _) =>
+        {
+            bool busy = device.Busy || manager.Busy || icloudView.Visible;
+            bool hidden = !Visible;
+            var idle = hidden ? TimeSpan.MaxValue : IdleTime();
+            if (updater.ShouldInstall(hidden, busy, idle)) { Store.Log("actualización: se pone sola (" + (hidden ? "app escondida" : "sin uso") + ")"); InstallUpdate(hidden ? ["--tray"] : []); }
+        };
+        autoUpd.Start();
         device.DeviceArrived += name => BeginInvoke(() =>
         {
             if (!AutoStart && !Visible) return;
@@ -418,9 +428,8 @@ public sealed class MainForm : Form
         {
             BeginInvoke(() =>
             {
-                // En la bandeja y sin descargas: se pone sola y sigue en la bandeja.
-                if (!Visible && !device.Busy && (bool?)settings["autoUpdate"] != false) { InstallUpdate(["--tray"]); return; }
-                if (!Visible) tray.ShowBalloonTip(4000, "iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.", ToolTipIcon.Info);
+                // Con la automática activada la pone el temporizador cuando no molesta; si no, se avisa.
+                if (!Visible && (bool?)settings["autoUpdate"] == false) tray.ShowBalloonTip(4000, "iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.", ToolTipIcon.Info);
             });
         }
         catch { }
@@ -569,6 +578,16 @@ public sealed class MainForm : Form
             ApplyCloud();
             PostJson(new { type = "init", settings, version = Application.ProductVersion });
         }
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+    /// <summary>Tiempo sin tocar teclado ni ratón en todo el ordenador.</summary>
+    static TimeSpan IdleTime()
+    {
+        var li = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        return GetLastInputInfo(ref li) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.dwTime)) : TimeSpan.Zero;
     }
 
     [DllImport("dwmapi.dll")]

@@ -6,9 +6,12 @@ using System.Text.Json;
 namespace IPhoneFotos;
 
 /// <summary>
-/// Actualizaciones desde las releases de GitHub (crazyramirez/iphone-fotos). Busca la última al arrancar y cada
-/// 6 horas, baja iPhoneFotos.exe a %LOCALAPPDATA%\iPhoneFotos\update, comprueba su SHA-256 con el que publica
-/// GitHub y su versión, y la deja lista. Se instala al pulsar «Reiniciar» o al abrir la app la próxima vez:
+/// Actualizaciones desde las releases de GitHub (crazyramirez/iphone-fotos). Busca la última al arrancar y luego
+/// cada 2 horas (antes si falló: a los 5, 15, 30 y 60 minutos; a los 10 si la versión de este sistema aún se está
+/// compilando; en cuanto vuelve la red o el equipo sale de reposo). Pregunta con ETag, así que mirar no gasta
+/// cupo de GitHub si no hay nada nuevo. Baja el archivo a %LOCALAPPDATA%\iPhoneFotos\update, comprueba su
+/// SHA-256 con el que publica GitHub y su versión, y la deja lista. La ventana la instala sola cuando no molesta
+/// (app escondida, o tú sin tocar el ordenador un rato, y nada en marcha) o al pulsar «Reiniciar»:
 /// el .exe en marcha se renombra a .old, el nuevo ocupa su sitio y se relanza.
 /// </summary>
 public sealed class Updater
@@ -25,6 +28,10 @@ public sealed class Updater
     readonly Func<bool> enabled;
     readonly System.Threading.Timer timer;
     int busy;
+    DateTime next = DateTime.MinValue;   // próxima comprobación (hora real: tras un reposo toca enseguida)
+    int fails;
+    string? etag, etagTag;
+    static readonly TimeSpan Every = TimeSpan.FromHours(2);
     public string State { get; private set; } = "idle";   // idle | checking | none | downloading | ready | error
     public string? Latest { get; private set; }
     public string? Notes { get; private set; }
@@ -39,8 +46,32 @@ public sealed class Updater
         this.enabled = enabled;
         var p = Pending();
         if (p != null) { State = "ready"; Latest = p.Version; Notes = p.Notes; }
-        timer = new System.Threading.Timer(_ => { if (this.enabled()) _ = Check(false); }, null, TimeSpan.FromSeconds(20), TimeSpan.FromHours(6));
+        next = DateTime.UtcNow.AddSeconds(20);
+        timer = new System.Threading.Timer(_ => Tick(), null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, e) =>
+        {
+            if (e.IsAvailable && State is "error" or "idle") next = DateTime.UtcNow.AddSeconds(15);
+        };
     }
+
+    void Tick()
+    {
+        if (!enabled() || State is "ready" or "downloading" or "checking") return;
+        if (DateTime.UtcNow >= next) _ = Check(false);
+    }
+
+    /// <summary>Cuándo volver a mirar: con un poco de azar para no ir todos a la vez.</summary>
+    void Plan(TimeSpan wait) => next = DateTime.UtcNow + wait + TimeSpan.FromSeconds(Random.Shared.Next(0, 120));
+
+    /// <summary>Minutos sin tocar teclado ni ratón para que se pueda reiniciar la app con la ventana abierta.</summary>
+    public static readonly TimeSpan IdleToInstall = TimeSpan.FromMinutes(20);
+
+    /// <summary>
+    /// ¿Instalar ya la versión bajada? Sí si está activada la automática, no hay nada en marcha y no molesta:
+    /// la app está escondida, o la ventana está abierta pero llevas un buen rato sin usar el ordenador.
+    /// </summary>
+    public bool ShouldInstall(bool hidden, bool busy, TimeSpan idle) =>
+        State == "ready" && enabled() && !busy && (hidden || idle >= IdleToInstall);
 
     public void Send() => post(new { type = "update", state = State, version = Latest, current = Current.ToString(3), notes = Notes, pct = Pct, error = Error });
 
@@ -75,18 +106,31 @@ public sealed class Updater
         {
             if (State == "ready") { Send(); return; }
             State = "checking"; Error = null; Send();
+            Plan(Every);   // si algo va mal se acorta abajo
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("iPhoneFotos", Current.ToString(3)));
             http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-            using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest"));
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repo}/releases/latest");
+            if (etag != null && !manual) req.Headers.TryAddWithoutValidation("If-None-Match", etag);
+            using var head = await http.SendAsync(req);
+            if (head.StatusCode == System.Net.HttpStatusCode.NotModified && etagTag != null)
+            {
+                fails = 0; State = "none"; Latest = etagTag; Send();   // nada nuevo desde la última vez
+                return;
+            }
+            head.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await head.Content.ReadAsStringAsync());
             var r = doc.RootElement;
             string tag = r.GetProperty("tag_name").GetString() ?? "";
+            fails = 0;
             if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest) || latest <= Current)
             {
-                State = "none"; Latest = tag.TrimStart('v', 'V'); Send();
+                etag = head.Headers.ETag?.ToString(); etagTag = tag.TrimStart('v', 'V');
+                State = "none"; Latest = etagTag; Send();
                 if (manual) Store.Log($"actualización: al día (v{Current.ToString(3)})");
                 return;
             }
+            etag = null;
             Latest = latest.ToString(3);
             Notes = r.TryGetProperty("body", out var b) ? b.GetString() : null;
             JsonElement? asset = null;
@@ -97,6 +141,7 @@ public sealed class Updater
                 // La versión de este sistema aún se está compilando (Actions): se mira más tarde.
                 Store.Log($"actualización: v{Latest} aún sin {Asset}");
                 State = "none"; Latest = Current.ToString(3); Send();
+                Plan(TimeSpan.FromMinutes(10));
                 return;
             }
             string url = asset.Value.GetProperty("browser_download_url").GetString()!;
@@ -144,6 +189,8 @@ public sealed class Updater
         catch (Exception ex)
         {
             Store.Log("actualización: " + ex.Message);
+            fails++;
+            Plan(TimeSpan.FromMinutes(fails switch { 1 => 5, 2 => 15, 3 => 30, _ => 60 }));
             State = "error"; Error = ex is HttpRequestException ? "Sin conexión con GitHub." : ex.Message; Send();
         }
         finally { Volatile.Write(ref busy, 0); }

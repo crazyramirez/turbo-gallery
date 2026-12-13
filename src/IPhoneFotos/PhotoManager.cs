@@ -9,6 +9,7 @@ public sealed class PhotoManager(DeviceService device, ICloudSession icloud, Fun
 {
     List<string> lastDeleted = new();
     int busy;
+    public bool Busy => Volatile.Read(ref busy) == 1;
 
     /// <summary>Avance para la interfaz: phase find | login | run, con done/total en run.</summary>
     void Prog(string action, string phase, int done = 0, int total = 0) =>

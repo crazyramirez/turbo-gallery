@@ -180,6 +180,24 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
                 self.load()
                 self.reply(id, ["ok": true])
             }
+        case "persist":
+            // Cookies de sesión de Apple/iCloud → con caducidad, para que la sesión siga al reabrir la app.
+            let days = (msg["days"] as? Double) ?? 30
+            let store = WKWebsiteDataStore.default().httpCookieStore
+            store.getAllCookies { cookies in
+                var n = 0
+                let group = DispatchGroup()
+                for c in cookies where c.isSessionOnly {
+                    let d = c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                    guard d == "icloud.com" || d.hasSuffix(".icloud.com") || d == "apple.com" || d.hasSuffix(".apple.com") else { continue }
+                    var p = c.properties ?? [:]
+                    p[.discard] = nil
+                    p[.maximumAge] = nil
+                    p[.expires] = Date().addingTimeInterval(days * 86400)
+                    if let nc = HTTPCookie(properties: p) { n += 1; group.enter(); store.setCookie(nc) { group.leave() } }
+                }
+                group.notify(queue: .main) { self.reply(id, ["ok": true, "n": n]) }
+            }
         case "menu":
             makeStatusItem()
             autoItem?.state = (msg["autoStart"] as? Bool ?? false) ? .on : .off

@@ -26,6 +26,17 @@ sealed class MacHost
     readonly MacHelper helper = new();
     readonly ICloudSession icloud;
     readonly PhotoManager manager;
+    readonly System.Threading.Timer autoUpd;
+
+    [System.Runtime.InteropServices.DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+    static extern double CGEventSourceSecondsSinceLastEventType(int stateId, uint eventType);
+
+    /// <summary>Tiempo sin tocar teclado ni ratón en el Mac.</summary>
+    static TimeSpan IdleTime()
+    {
+        try { return TimeSpan.FromSeconds(CGEventSourceSecondsSinceLastEventType(1, uint.MaxValue)); }   // HID, cualquier evento
+        catch { return TimeSpan.Zero; }
+    }
 
     bool AutoStart => (bool?)settings["autoStart"] ?? true;
 
@@ -37,6 +48,17 @@ sealed class MacHost
         manager = new PhotoManager(device, icloud, icloud.LoginAsync, Post);
         if (helper.Available) device.ResolveCloud = ResolveCloud;
         updater = new Updater(OnUpdate, () => (bool?)settings["autoUpdate"] ?? true);
+        // Cada minuto: si hay versión nueva lista y no molesta, se pone sola (ver Updater.ShouldInstall).
+        autoUpd = new System.Threading.Timer(_ =>
+        {
+            bool hidden = IsHidden, busy = device.Busy || manager.Busy || helper.LoginVisible;
+            var idle = hidden ? TimeSpan.MaxValue : IdleTime();
+            if (updater.ShouldInstall(hidden, busy, idle))
+            {
+                Store.Log("actualización: se pone sola (" + (hidden ? "app escondida" : "sin uso") + ")");
+                Ui(() => InstallUpdate(hidden ? ["--tray"] : []));
+            }
+        }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         helper.Closed += () => device.RefreshLibrary();
         helper.Downloaded += path => Task.Run(() =>
         {
@@ -363,9 +385,8 @@ sealed class MacHost
         Post(msg);
         if (updater?.State != "ready" || updateNoticed) return;
         updateNoticed = true;
-        // En segundo plano y sin descargas: se pone sola y sigue en segundo plano.
-        if (IsHidden && !device.Busy && (bool?)settings["autoUpdate"] != false) { Ui(() => InstallUpdate(["--tray"])); return; }
-        if (IsHidden) Notify("iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.");
+        // Con la automática activada la pone el temporizador cuando no molesta; si no, se avisa.
+        if (IsHidden && (bool?)settings["autoUpdate"] == false) Notify("iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.");
     }
 
     void InstallUpdate(string[] args)

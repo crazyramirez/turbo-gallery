@@ -137,6 +137,12 @@ sealed class MacHelper : ICloudWeb, IDisposable
 
     public async Task ClearAsync() => await Call(new { cmd = "clear" });
 
+    public async Task PersistAsync()
+    {
+        var r = await Call(new { cmd = "persist", days = 30 });
+        if (r.TryGetProperty("n", out var n) && n.GetInt32() > 0) Store.Log($"iCloud: sesión guardada en este Mac ({n.GetInt32()} cookies)");
+    }
+
     /// <summary>Icono de la barra de menús con el estado de «Abrir al conectar el iPhone».</summary>
     public void SetMenu(bool autoStart, string version)
     {

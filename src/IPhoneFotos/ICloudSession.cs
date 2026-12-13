@@ -15,6 +15,11 @@ public interface ICloudWeb
     bool LoginVisible { get; }
     /// <summary>Borra cookies y datos guardados de la sesión (cerrar sesión en este ordenador).</summary>
     Task ClearAsync();
+    /// <summary>
+    /// Guarda en disco las cookies de sesión de Apple/iCloud (las que se pierden al cerrar el navegador), para que
+    /// la sesión siga al reabrir o actualizar la app. Solo las de icloud.com y apple.com, en el perfil de la app.
+    /// </summary>
+    Task PersistAsync();
 }
 
 /// <summary>
@@ -29,17 +34,30 @@ public sealed class ICloudSession(ICloudWeb web)
     /// <summary>State: ok | login (sin sesión) | noweb (cuenta sin acceso por web) | error.</summary>
     public sealed record Account(string State, string? Name, string? Email);
 
+    bool warm;
+
     public async Task<Account> AccountAsync()
     {
         try
         {
             await web.EnsureAsync();
-            var v = await web.EvalAsync(Js.Validate);
-            if (v is not { ValueKind: JsonValueKind.Object } o) return new("error", null, null);
-            string? S(string k) => o.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
-            return new(S("state") ?? "error", S("name"), S("email"));
+            var a = await Validate();
+            // Recién abierta la app, iCloud.com puede tardar unos segundos en recuperar la sesión guardada por su
+            // cuenta (con «Mantener la sesión iniciada»): se le da ese margen antes de decir que no hay sesión.
+            for (int k = 0; !warm && a.State == "login" && k < 4; k++) { await Task.Delay(2500); a = await Validate(); }
+            warm = true;
+            if (a.State == "ok") { try { await web.PersistAsync(); } catch (Exception ex) { Store.Log("iCloud guardar sesión: " + ex.Message); } }
+            return a;
         }
         catch (Exception ex) { Store.Log("iCloud estado: " + ex.Message); return new("error", null, null); }
+    }
+
+    async Task<Account> Validate()
+    {
+        var v = await web.EvalAsync(Js.Validate);
+        if (v is not { ValueKind: JsonValueKind.Object } o) return new("error", null, null);
+        string? S(string k) => o.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
+        return new(S("state") ?? "error", S("name"), S("email"));
     }
 
     public async Task<string> StateAsync() => (await AccountAsync()).State;

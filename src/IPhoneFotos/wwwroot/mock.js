@@ -47,7 +47,7 @@ window.MockBackend = {
     }
 
     function start() {
-      emit({ type: 'init', settings, version: demo ? '1.4.0' : '1.0.0 (simulación)' });
+      emit({ type: 'init', settings, version: demo ? '1.7.2' : '1.0.0 (simulación)' });
       const st = q.get('state');
       if (st === 'none') { emit({ type: 'status', state: 'none' }); return; }
       if (st === 'locked') { emit({ ...status, state: 'locked' }); return; }
@@ -135,7 +135,7 @@ window.MockBackend = {
           case 'cancel': cancel = true; break;
           case 'preview': preview(data.id); break;
           case 'saveSettings': Object.assign(settings, data.settings); break;
-          case 'pickFolder': settings.dest = 'D:\\Fotos\\iPhone'; emit({ type: 'init', settings, version: demo ? '1.4.0' : '1.0.0 (simulación)' }); break;
+          case 'pickFolder': settings.dest = 'D:\\Fotos\\iPhone'; emit({ type: 'init', settings, version: demo ? '1.7.2' : '1.0.0 (simulación)' }); break;
           case 'rescan': status.state = 'scanning'; emit(status); setTimeout(() => { emit({ type: 'scan', active: false, count: N }); emit({ ...status, state: 'ready' }); }, 800); break;
           case 'icloudState': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: demo ? 'ok' : 'login', name: 'Ana García', email: 'ana@icloud.com' }), 500); break;
           case 'icloudLogin': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: 'ok', name: 'Ana García', email: 'ana@icloud.com' }), 900); break;
@@ -163,13 +163,13 @@ window.MockBackend = {
           }
           case 'icloudLogout': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: 'login' }), 700); break;
           case 'checkUpdate': {
-            const cur = demo ? '1.3.0' : '1.0.0';
+            const cur = demo ? '1.7.1' : '1.0.0';
             emit({ type: 'update', state: 'checking', current: cur });
             let pct = 0;
             const tick = setInterval(() => {
               pct += 25;
-              if (pct > 100) { clearInterval(tick); emit({ type: 'update', state: 'ready', current: cur, version: '1.7.1' }); }
-              else emit({ type: 'update', state: 'downloading', current: cur, version: '1.7.1', pct });
+              if (pct > 100) { clearInterval(tick); emit({ type: 'update', state: 'ready', current: cur, version: '1.7.2' }); }
+              else emit({ type: 'update', state: 'downloading', current: cur, version: '1.7.2', pct });
             }, 300);
             break;
           }

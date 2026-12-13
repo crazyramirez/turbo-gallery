@@ -112,6 +112,26 @@ public sealed class ICloudView : Panel, ICloudWeb
         core.Navigate(Home);
     }
 
+    /// <summary>Cuánto se guarda la sesión en este ordenador (Apple la puede cortar antes; entonces se pide entrar).</summary>
+    static readonly TimeSpan Keep = TimeSpan.FromDays(30);
+
+    public async Task PersistAsync()
+    {
+        var core = wv.CoreWebView2;
+        if (core == null) return;
+        int n = 0;
+        foreach (var c in await core.CookieManager.GetCookiesAsync(null))
+        {
+            var d = c.Domain.TrimStart('.').ToLowerInvariant();
+            bool apple = d == "icloud.com" || d.EndsWith(".icloud.com") || d == "apple.com" || d.EndsWith(".apple.com");
+            if (!apple || !c.IsSession) continue;
+            c.Expires = DateTime.Now + Keep;
+            core.CookieManager.AddOrUpdateCookie(c);
+            n++;
+        }
+        if (n > 0) log($"iCloud: sesión guardada en este ordenador ({n} cookies)");
+    }
+
     readonly TaskCompletionSource loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Prepara iCloud.com (visible o no) con la sesión guardada de la app.</summary>
