@@ -52,6 +52,20 @@ static class AfcProbe
                     int o = Imaging.ReadOrientation(head, Path.GetExtension(name));
                     W($"  {name}: {size / 1024} KB birth={bt:yyyy-MM-dd HH:mm} mtime={mt:yyyy-MM-dd HH:mm} info={tInfo}ms 64KB={tHead}ms todo={tAll}ms ({(all.Length == size ? "completo" : "INCOMPLETO")}) giro(64KB)={o}");
                 }
+                if (Environment.GetEnvironmentVariable("PROBE_LIB") == "1")
+                {
+                    var lib = PhoneLibrary.Read(afc, () => DeviceService.OpenAfc(d).Item1, int.Parse(Environment.GetEnvironmentVariable("PROBE_N") ?? "9"), false, W);
+                    var local = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var f in folders.Where(x => !x.StartsWith('.')))
+                        try { foreach (var n in afc.ReadDir("/DCIM/" + f)) local.Add(f + "/" + n); } catch (AfcException) { }
+                    int loc = lib.Count(x => local.Contains(x.Key));
+                    W($"en el iPhone: {loc}, solo iCloud: {lib.Count - loc}, favoritas {lib.Count(x => x.Fav)}, vídeos {lib.Count(x => x.Video)}, capturas {lib.Count(x => x.Shot)}, con nombre original {lib.Count(x => x.OrigName != null)}");
+                    foreach (var x in lib.OrderByDescending(x => x.T).Take(3)) W($"  {DateTimeOffset.FromUnixTimeMilliseconds(x.T).LocalDateTime:g} {x.Key} orig={x.OrigName} {x.OrigSize}");
+                    var sw2 = Stopwatch.StartNew();
+                    var tp = lib.OrderByDescending(x => x.T).Skip(100).First().ThumbPath;
+                    W($"  5005 de iCloud: {afc.ReadRange(tp, 0, 1 << 20).Length} bytes en {sw2.ElapsedMilliseconds} ms");
+                    return;
+                }
                 if (Environment.GetEnvironmentVariable("PROBE_THUMB") == "1")
                 {
                     foreach (var e in afc.ReadDir("/PhotoData/Thumbnails").Where(x => !x.StartsWith('.')).OrderBy(x => x))

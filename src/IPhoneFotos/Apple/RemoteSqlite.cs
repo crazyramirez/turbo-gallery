@@ -18,6 +18,11 @@ public sealed class RemoteSqlite
     readonly int usable;
     public int PagesRead { get; private set; }
 
+    /// <summary>Lectores extra (otras conexiones) para traer páginas en paralelo: la latencia manda, no el ancho de banda.</summary>
+    public Func<long, int, byte[]>[] ExtraReaders { get; set; } = [];
+    /// <summary>Hueco máximo (en páginas) que se lee de más para juntar dos lecturas en una.</summary>
+    public static int ScanGap = int.TryParse(Environment.GetEnvironmentVariable("SQL_GAP"), out var g) ? g : 16;
+
     public RemoteSqlite(Func<long, int, byte[]> readDb, byte[]? walBytes)
     {
         this.readDb = readDb;
@@ -64,25 +69,42 @@ public sealed class RemoteSqlite
     }
 
     /// <summary>Trae de una vez las páginas pedidas que están seguidas en el archivo (menos idas y vueltas).</summary>
-    void Prefetch(IEnumerable<uint> pages)
+    void Prefetch(IEnumerable<uint> pages, int gap = 4)
     {
         var need = pages.Where(n => !cache.ContainsKey(n) && !walFrames.ContainsKey(n)).Distinct().OrderBy(n => n).ToList();
-        int i = 0;
-        while (i < need.Count)
+        // Junta páginas cercanas (huecos de hasta «gap» páginas) en lecturas de hasta 1 MB.
+        var runs = new List<(int i, int j)>();
+        for (int i = 0; i < need.Count;)
         {
             int j = i;
-            // Junta páginas cercanas (huecos de hasta 4 páginas) en lecturas de hasta 1 MB.
-            while (j + 1 < need.Count && need[j + 1] - need[j] <= 4 && (need[j + 1] - need[i] + 1) * PageSize <= (1 << 20)) j++;
-            uint first = need[i], last = need[j];
-            var buf = readDb((long)(first - 1) * PageSize, (int)(last - first + 1) * PageSize);
-            PagesRead += (int)(last - first + 1);
-            for (int k = i; k <= j; k++)
-            {
-                long o = (long)(need[k] - first) * PageSize;
-                if (o + PageSize <= buf.Length) cache[need[k]] = buf.AsSpan((int)o, PageSize).ToArray();
-            }
+            while (j + 1 < need.Count && need[j + 1] - need[j] <= gap && (need[j + 1] - need[i] + 1) * PageSize <= (1 << 20)) j++;
+            runs.Add((i, j));
             i = j + 1;
         }
+        var readers = new[] { readDb }.Concat(ExtraReaders).ToArray();
+        void Fetch(Func<long, int, byte[]> rd, (int i, int j) run)
+        {
+            uint first = need[run.i], last = need[run.j];
+            var buf = rd((long)(first - 1) * PageSize, (int)(last - first + 1) * PageSize);
+            lock (cache)
+            {
+                PagesRead += (int)(last - first + 1);
+                for (int k = run.i; k <= run.j; k++)
+                {
+                    long o = (long)(need[k] - first) * PageSize;
+                    if (o + PageSize <= buf.Length) cache[need[k]] = buf.AsSpan((int)o, PageSize).ToArray();
+                }
+            }
+        }
+        if (readers.Length == 1 || runs.Count < 8) { foreach (var r in runs) Fetch(readDb, r); return; }
+        // Cada conexión se lleva un trozo de la lista y lo pide en orden.
+        int next = -1;
+        var tasks = readers.Select(rd => Task.Run(() =>
+        {
+            int k;
+            while ((k = Interlocked.Increment(ref next)) < runs.Count) Fetch(rd, runs[k]);
+        })).ToArray();
+        Task.WaitAll(tasks);
     }
 
     /// <summary>(nombre, página raíz, sql) de las tablas.</summary>
@@ -108,47 +130,53 @@ public sealed class RemoteSqlite
     /// <summary>Recorre todas las filas de una tabla (árbol B de tabla).</summary>
     public IEnumerable<object?[]> Scan(uint root)
     {
-        var stack = new Stack<uint>();
-        stack.Push(root);
-        while (stack.Count > 0)
+        // Por niveles: primero todas las páginas interiores de un nivel y luego todas las hojas, pedidas en
+        // orden de archivo y juntando las cercanas (leer de más unas páginas sale más barato que otra petición).
+        var level = new List<uint> { root };
+        while (level.Count > 0)
         {
-            uint pn = stack.Pop();
-            var p = Page(pn);
-            int hdr = pn == 1 ? 100 : 0;
-            byte type = p[hdr];
-            int cells = BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(hdr + 3));
-            if (type == 0x05)   // interior de tabla
+            Prefetch(level, ScanGap);
+            var next = new List<uint>();
+            foreach (uint pn in level)
             {
-                var kids = new List<uint>(cells + 1);
-                for (int c = 0; c < cells; c++)
+                var p = Page(pn);
+                int hdr = pn == 1 ? 100 : 0;
+                byte type = p[hdr];
+                int cells = BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(hdr + 3));
+                if (type == 0x05)   // interior de tabla
                 {
-                    int ptr = BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(hdr + 12 + c * 2));
-                    kids.Add(BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(ptr)));
+                    for (int c = 0; c < cells; c++)
+                    {
+                        int ptr = BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(hdr + 12 + c * 2));
+                        next.Add(BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(ptr)));
+                    }
+                    next.Add(BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(hdr + 8)));
                 }
-                kids.Add(BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(hdr + 8)));
-                Prefetch(kids);
-                for (int k = kids.Count - 1; k >= 0; k--) stack.Push(kids[k]);
-            }
-            else if (type == 0x0D)   // hoja de tabla
-            {
-                for (int c = 0; c < cells; c++)
+                else if (type == 0x0D)   // hoja de tabla
                 {
-                    int ptr = BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(hdr + 8 + c * 2));
-                    object?[]? rec;
-                    try { rec = ReadCell(p, ptr); }
-                    catch { rec = null; }
-                    if (rec != null) yield return rec;
+                    for (int c = 0; c < cells; c++)
+                    {
+                        int ptr = BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(hdr + 8 + c * 2));
+                        object?[]? rec;
+                        try { rec = ReadCell(p, ptr); }
+                        catch { rec = null; }
+                        if (rec != null) yield return rec;
+                    }
+                    if (pn != 1) cache.Remove(pn);   // ya leída: no ocupar memoria
                 }
+                else throw new InvalidDataException($"página {pn}: tipo {type}");
             }
-            else throw new InvalidDataException($"página {pn}: tipo {type}");
+            level = next;
         }
     }
 
     object?[] ReadCell(byte[] p, int pos)
     {
         long payload = Varint(p, ref pos);
-        Varint(p, ref pos);   // rowid
-        return Record(Payload(p, pos, payload, usable - 35));
+        long rowid = Varint(p, ref pos);
+        var r = Record(Payload(p, pos, payload, usable - 35));
+        if (r.Length > 0 && r[0] == null) r[0] = rowid;   // INTEGER PRIMARY KEY (Z_PK) se guarda como NULL
+        return r;
     }
 
     /// <summary>Contenido de una celda: parte local y, si no cabe, la cadena de páginas de desbordamiento.</summary>

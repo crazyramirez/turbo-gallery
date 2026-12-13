@@ -104,6 +104,9 @@ function bounds(id) {
   }
 }
 const typeOk = (it, type) => type === 'all' || (type === 'p' ? it.k === 'p' : type === 'v' ? it.k === 'v' : type === 'fav' ? !!it.fv : it.sh);
+/** Solo en iCloud (fototeca del iPhone): se ve, pero no baja por cable. */
+const isIc = (it) => it.src === 'ic';
+const canDl = (it) => !isIc(it);
 const itemBytes = (it) => it.s + (S.settings.live && it.lv ? it.ls || 0 : 0);
 
 // ---------------- DOM ----------------
@@ -141,6 +144,7 @@ function filter() {
     if (it.t < from || it.t > to) continue;
     if (!typeOk(it, type)) continue;
     if (hideDone && it.dl && !S.dl) continue;
+    if (S.settings.showCloud === false && isIc(it)) continue;
     v.push(it);
   }
   if (S.settings.sort === 'asc') v.reverse();
@@ -170,6 +174,7 @@ function computeCounts() {
   for (const it of S.all) {
     if (!typeOk(it, type)) continue;
     if (hideDone && it.dl) continue;
+    if (S.settings.showCloud === false && isIc(it)) continue;
     for (const [id, [f, t]] of b) if (it.t >= f && it.t <= t) c[id]++;
   }
   S.counts = c;
@@ -220,6 +225,7 @@ $('#types').addEventListener('click', (e) => {
   S.settings.type = b.dataset.type; syncControls(); save(); scroller.scrollTop = 0;
   schedule('counts'); schedule('filter');
 });
+$('#showCloud').addEventListener('change', (e) => { S.settings.showCloud = e.target.checked; save(); schedule('counts'); schedule('filter'); });
 $('#hideDone').addEventListener('change', (e) => { S.settings.hideDone = e.target.checked; save(); schedule('counts'); schedule('filter'); });
 $('#btnSort').addEventListener('click', () => { S.settings.sort = S.settings.sort === 'asc' ? 'desc' : 'asc'; syncControls(); save(); scroller.scrollTop = 0; schedule('filter'); });
 $('#tile').addEventListener('input', (e) => {
@@ -243,6 +249,7 @@ function syncControls() {
   const s = S.settings;
   for (const b of $('#types').children) b.classList.toggle('on', b.dataset.type === s.type);
   $('#hideDone').checked = !!s.hideDone;
+  $('#showCloud').checked = s.showCloud !== false;
   $('#sortLabel').textContent = s.sort === 'asc' ? 'Antiguas primero' : 'Recientes primero';
   $('#tile').value = s.tile;
   $('#custom').hidden = s.range !== 'custom';
@@ -460,7 +467,7 @@ function fillTile(t, it, i) {
   t.classList.toggle('sel', sel);
   t.classList.toggle('video', it.k === 'v');
   t.classList.toggle('live', !!it.lv);
-  t.classList.toggle('cloud', it.src === 'c');
+  t.classList.toggle('cloud', it.src === 'c' || isIc(it));
   t.classList.toggle('fav', !!it.fv);
   t.classList.toggle('dl', !!it.dl);
 }
@@ -605,28 +612,36 @@ $('#btnAll').addEventListener('click', selectAll);
 $('#btnNone').addEventListener('click', selectNone);
 
 // ---------------- barra inferior ----------------
-function selectionIds() { return S.sel.size ? S.view.filter((i) => S.sel.has(i.id)).map((i) => i.id) : S.view.map((i) => i.id); }
+function selectionIds() { return (S.sel.size ? S.view.filter((i) => S.sel.has(i.id)) : S.view).filter(canDl).map((i) => i.id); }
 function itemsBytes() { let t = 0; for (const it of S.view) t += itemBytes(it); return t; }
 function updateBar() {
   const connected = hasLib();
-  let n = 0, b = 0;
-  if (S.sel.size) { for (const it of S.view) if (S.sel.has(it.id)) { n++; b += itemBytes(it); } }
+  let n = 0, b = 0, nc = 0;
+  if (S.sel.size) { for (const it of S.view) if (S.sel.has(it.id)) { if (canDl(it)) { n++; b += itemBytes(it); } else nc++; } }
   const total = S.view.length;
-  let tb = 0; if (!S.sel.size) for (const it of S.view) tb += itemBytes(it);
+  let tb = 0, td = 0, tc = 0;
+  for (const it of S.view) { if (canDl(it)) { td++; if (!S.sel.size) tb += itemBytes(it); } else tc++; }
+  const icNote = (k) => k ? ` <span class="muted">· ${nf.format(k)} solo en iCloud</span>` : '';
   const sc = $('#selCount');
   if (!connected) sc.innerHTML = '<span class="muted">Conecta tu iPhone para empezar</span>';
-  else if (S.sel.size) sc.innerHTML = `<b>${nf.format(n)}</b> ${n === 1 ? 'seleccionada' : 'seleccionadas'} <span class="muted">· ${bytes(b)}</span>`;
-  else sc.innerHTML = total ? `<b>${nf.format(total)}</b> ${total === 1 ? 'elemento' : 'elementos'} ${RANGE_NAMES[S.settings.range] || ''} <span class="muted">· ${bytes(tb)}</span>` : '<span class="muted">Nada que mostrar con estos filtros</span>';
+  else if (S.sel.size) sc.innerHTML = `<b>${nf.format(n)}</b> ${n === 1 ? 'seleccionada' : 'seleccionadas'} <span class="muted">· ${bytes(b)}</span>` + icNote(nc);
+  else sc.innerHTML = total ? (td ? `<b>${nf.format(td)}</b> en el iPhone <span class="muted">· ${bytes(tb)}</span>` : '<span class="muted">Nada en el iPhone</span>') + icNote(tc) : '<span class="muted">Nada que mostrar con estos filtros</span>';
   $('#bar').hidden = !connected && !S.dl;
   const TYPE_TITLES = { all: 'Biblioteca', p: 'Fotos', v: 'Vídeos', fav: 'Favoritas', sh: 'Capturas' };
   $('#viewTitle').textContent = connected ? TYPE_TITLES[S.settings.type] || 'Biblioteca' : 'iPhone Fotos';
-  $('#viewSub').innerHTML = connected ? (total ? `<b>${nf.format(total)}</b> ${total === 1 ? 'elemento' : 'elementos'} ${RANGE_NAMES[S.settings.range] || ''} · ${bytes(tb || itemsBytes())}` : `Nada ${RANGE_NAMES[S.settings.range] || ''} con estos filtros`) : '';
+  const rn = S.settings.range === 'all' ? '' : RANGE_NAMES[S.settings.range] || '';
+  $('#viewSub').innerHTML = connected ? (total
+    ? `<b>${nf.format(total)}</b> ${total === 1 ? 'elemento' : 'elementos'} ${rn}` + (tc ? ` · ${nf.format(td)} en el iPhone · ${nf.format(tc)} solo en iCloud` : ` · ${bytes(tb || itemsBytes())}`)
+    : `Nada ${rn} con estos filtros`) : '';
   $('#btnAll').hidden = !connected || !total || n === total;
   $('#btnAll').textContent = S.sel.size ? `Seleccionar las ${nf.format(total)}` : 'Seleccionar todo';
   $('#btnNone').hidden = !S.sel.size;
   const btn = $('#btnDownload');
-  btn.disabled = !connected || !total || !!(S.dl && S.dl.phase === 'run');
-  $('#dlLabel').textContent = S.sel.size ? `Descargar ${nf.format(n)}` : total ? `Descargar ${total === 1 ? 'la única' : 'las ' + nf.format(total)}` : 'Descargar';
+  const dn = S.sel.size ? n : td;
+  btn.disabled = !connected || !dn || !!(S.dl && S.dl.phase === 'run');
+  btn.title = !dn && (S.sel.size ? nc : tc) ? 'Lo que está solo en iCloud no se puede bajar por cable: usa el botón iCloud' : '';
+  $('#dlLabel').textContent = S.sel.size ? (n ? `Descargar ${nf.format(n)}` : 'Están en iCloud') : td ? `Descargar ${td === 1 ? 'la única' : 'las ' + nf.format(td)}` : tc ? 'Están en iCloud' : 'Descargar';
+  $('#icloudRow').hidden = !S.all.some(isIc);
 }
 $('#btnDownload').addEventListener('click', () => startDownload(selectionIds()));
 $('#btnDest').addEventListener('click', () => api.send('pickFolder'));
@@ -834,7 +849,9 @@ function openLb(i) {
   if (it.lv) bits.push('Live Photo');
   if (it.ed) bits.push('Editada');
   if (it.dl) bits.push('Ya está en el PC');
+  if (isIc(it)) bits.push('Solo en iCloud · vista reducida');
   $('#lbMeta').textContent = bits.join(' · ');
+  $('#lbDl').hidden = isIc(it);
   lbVid.pause(); lbVid.removeAttribute('src'); lbVid.hidden = true;
   lbImg.hidden = true; lbImg.removeAttribute('src');
   if (S.thumbs.has(it.id) || S.hq.has(it.id)) { lbThumb.src = thumbSrc(it.id); lbThumb.hidden = false; lbRot(it); } else lbThumb.hidden = true;

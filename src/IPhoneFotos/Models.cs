@@ -31,7 +31,12 @@ public sealed class MediaItem
     /// <summary>Marcada con el corazón (Favoritas) en la app Fotos del iPhone.</summary>
     [JsonPropertyName("fv")] public bool Fav { get; set; }
 
-    /// <summary>Origen: null = iPhone, "c" = Fotos de iCloud (carpeta del PC).</summary>
+    /// <summary>Solo en iCloud (fototeca del iPhone): miniatura de 360×480 que guarda el iPhone.</summary>
+    [JsonPropertyName("tp")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ThumbPath { get; set; }
+    /// <summary>Solo en iCloud: carpeta/archivo que tendría en /DCIM (para no repetirla si está en el iPhone).</summary>
+    [JsonPropertyName("ck")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CloudKey { get; set; }
+
+    /// <summary>Origen: null = iPhone, "c" = Fotos de iCloud (carpeta del PC), "ic" = solo en iCloud (fototeca del iPhone).</summary>
     [JsonPropertyName("src")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Src { get; set; }
     /// <summary>Ruta en disco (solo iCloud).</summary>
     [JsonIgnore] public string? LocalPath { get; set; }

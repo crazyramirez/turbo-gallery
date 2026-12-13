@@ -157,7 +157,7 @@ public sealed partial class DeviceService : IDisposable
     public void StartDownload(List<string> ids, DownloadOptions opt) => Do(() =>
     {
         if (job != null) return;
-        var list = ids.Where(items.ContainsKey).ToList();
+        var list = ids.Where(id => items.TryGetValue(id, out var x) && x.Src != "ic").ToList();   // lo de iCloud no baja por cable
         long total = 0;
         foreach (var id in list)
         {
@@ -246,6 +246,7 @@ public sealed partial class DeviceService : IDisposable
             if (scanning) { ScanStep(); return true; }
             AfcBackground();
             FavTick();
+            LibTick();
             return false;
         }
         if (job != null) { DownloadStep(); ThumbStep(wantVisible, 2); return true; }
@@ -383,10 +384,11 @@ public sealed partial class DeviceService : IDisposable
         afcThumbs?.Dispose();
         afcThumbs = null;
         ResetFavorites();
+        ResetLibrary();
         if (indexDirty && serial != "" && items.Count > 0) { indexDirty = false; try { SaveIndex(); } catch { } }
         scanning = false; curEnum = null; folderQueue.Clear();
         foreach (var it in items.Values) { it.File = null; it.AfcPath = null; }
-        foreach (var id in items.Values.Where(i => i.Src == null).Select(i => i.Id).ToList()) items.Remove(id);
+        foreach (var id in items.Values.Where(i => i.Src is null or "ic").Select(i => i.Id).ToList()) items.Remove(id);
         SaveRegistryIfDirty();
         SetState("none");
     }
@@ -594,7 +596,7 @@ public sealed partial class DeviceService : IDisposable
             unseen.Clear();
         }
         Store.Log($"carrete leído: {items.Count} elementos en {scanClock.Elapsed.TotalSeconds:0.0}s");
-        if (afc != null) ApplyFavorites(favSet, favStamp);   // fotos nuevas que ya eran favoritas
+        if (afc != null) { ApplyFavorites(favSet, favStamp); LibReconcile(); }   // fotos nuevas que ya eran favoritas
         SetState("ready");
         SendScan();
         if (partial)
@@ -1052,6 +1054,16 @@ public sealed partial class DeviceService : IDisposable
                 else if (it.Src == "c")
                 {
                     src = it.LocalPath!;   // iCloud lo baja al leerlo si está solo en la nube
+                }
+                else if (it.Src == "ic")
+                {
+                    // Solo en iCloud: la imagen de 360×480 que guarda el iPhone (es lo que hay por cable).
+                    if (it.ThumbPath == null || afc == null) { post(new { type = "preview", id, error = "Está solo en iCloud." }); return true; }
+                    servedName = it.Id + "_ic.jpg";
+                    served = Path.Combine(Store.Preview, servedName);
+                    File.WriteAllBytes(served, afc.ReadRange(it.ThumbPath, 0, 4 << 20));
+                    post(new { type = "preview", id, url = "https://app.local/preview/" + servedName, path = served, kind = "p", cloud = true });
+                    return true;
                 }
                 else
                 {

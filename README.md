@@ -44,6 +44,7 @@ La app se queda junto al reloj y **se abre sola al conectar el iPhone** (se pued
 - **Lectura directa del iPhone.** Con el servicio de Apple instalado y el iPhone en «Confiar», la app lee la carpeta de fotos directamente: la lista completa sale en segundos (unas 22.000 fotos en 50 s la primera vez y 0,3 s las siguientes). Si no, usa la vía de Windows.
 - **Miniaturas al instante.** Vienen hechas y giradas por el propio iPhone, varias a la vez, empezando por el centro de la pantalla y siguiendo hacia donde te mueves. Se guardan en caché.
 - **Rangos con contador:** 24 h, 48 h, 1 y 2 semanas, 1, 3, 6 y 12 meses, todo, fechas a medida y «Desde la última descarga». Filtros por fotos, vídeos y capturas, y **Solo las no descargadas**.
+- **Toda tu fototeca, también lo que está solo en iCloud.** Con el canal directo la app lee la base de datos de Fotos del iPhone y muestra todas tus fotos y vídeos (unas 49.000 en unos 8 s la primera vez, al instante las siguientes). Lo que ya no está en el teléfono lleva una nube: se ve en miniatura y en el visor a tamaño reducido, y para bajar el original está el botón **iCloud**.
 - **Favoritas:** las fotos marcadas con el corazón en la app Fotos del iPhone llevan un corazón en la miniatura, y hay un filtro **Favoritas**.
 - **Modo claro, oscuro o automático** (sigue a Windows), elegible en Ajustes.
 - **Selección cómoda:** clic, Mayús+clic, arrastrando un recuadro, por día, Ctrl+A, Esc.
@@ -80,6 +81,7 @@ The app lives in the system tray and **opens by itself when the iPhone is plugge
 - **Direct iPhone access.** With Apple's service installed and the iPhone trusted, the app reads the camera roll directly: the full list appears in seconds (about 22,000 photos in 50 s the first time, 0.3 s afterwards). Otherwise it falls back to Windows' own (WPD) access.
 - **Instant thumbnails.** Pre-rendered and correctly rotated by the iPhone itself, fetched in parallel, starting from the centre of the screen and following the scroll direction. Cached on disk.
 - **Ranges with counts:** 24 h, 48 h, 1 and 2 weeks, 1, 3, 6 and 12 months, all, custom dates and "since last download". Filters for photos, videos and screenshots, plus **only not yet downloaded**.
+- **Your whole library, including iCloud-only items.** Over the direct channel the app reads the iPhone's Photos database and lists every photo and video (about 49,000 in ~8 s the first time, instantly afterwards). Items no longer on the phone carry a cloud badge: you can browse them as thumbnails and in the viewer at reduced size; to get the original, use the **iCloud** button.
 - **Favorites:** photos hearted in the iPhone Photos app show a heart on the thumbnail, plus a **Favoritas** filter.
 - **Light, dark or automatic appearance** (follows Windows), set in Settings.
 - **Easy selection:** click, Shift+click, rubber-band drag, per day, Ctrl+A, Esc.

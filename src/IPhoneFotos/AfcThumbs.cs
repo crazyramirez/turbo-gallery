@@ -10,7 +10,7 @@ namespace IPhoneFotos;
 /// </summary>
 public sealed class AfcThumbs : IDisposable
 {
-    public sealed record Job(string Id, string Folder, string DcimName, string SrcPath, bool Photo, long Size, string Ext);
+    public sealed record Job(string Id, string Folder, string DcimName, string SrcPath, bool Photo, long Size, string Ext, string? ThumbPath = null);
 
     readonly Usbmux.Device device;
     readonly object gate = new();
@@ -111,7 +111,7 @@ public sealed class AfcThumbs : IDisposable
     {
         var path = Path.Combine(Store.Thumbs, j.Id + ".jpg");
         byte[]? data = null;
-        try { data = afc.ReadRange($"/PhotoData/Thumbnails/V2/DCIM/{j.Folder}/{j.DcimName}/5005.JPG", 0, 4 << 20); }
+        try { data = afc.ReadRange(j.ThumbPath ?? $"/PhotoData/Thumbnails/V2/DCIM/{j.Folder}/{j.DcimName}/5005.JPG", 0, 4 << 20); }
         catch (AfcException) { }
         if (data != null && data.Length > 200 && data[0] == 0xFF && data[1] == 0xD8)
         {

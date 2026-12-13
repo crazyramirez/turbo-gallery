@@ -145,6 +145,8 @@ public sealed partial class DeviceService
         thumbFailed.Clear();
         var cached = Store.ReadJson<List<MediaItem>>(Path.Combine(dir, IndexName)) ?? new();
         foreach (var it in cached) items[it.Id] = it;
+        ResetLibrary();
+        LoadCachedLibrary(dir);
         prevCount = 0;           // la lista del canal directo es siempre completa
         partialScan = false;
         SetState("scanning");
@@ -357,7 +359,9 @@ public sealed partial class DeviceService
 
     AfcThumbs.Job? ThumbJob(string id)
     {
-        if (!items.TryGetValue(id, out var it) || it.AfcPath == null || it.Companion || thumbsOnDisk.Contains(id) || thumbFailed.Contains(id)) return null;
+        if (!items.TryGetValue(id, out var it) || it.Companion || thumbsOnDisk.Contains(id) || thumbFailed.Contains(id)) return null;
+        if (it.Src == "ic") return it.ThumbPath == null ? null : new AfcThumbs.Job(id, "", it.Name, "", false, 0, it.Ext, it.ThumbPath);
+        if (it.AfcPath == null) return null;
         string dcimName = it.Edited && it.OrigId != null && items.TryGetValue(it.OrigId, out var og) ? og.Name : it.Name;
         return new AfcThumbs.Job(id, it.Folder, dcimName, it.AfcPath, it.Kind == "p", it.Size, it.Ext);
     }
