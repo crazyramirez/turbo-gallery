@@ -1,0 +1,105 @@
+<p align="center"><img src="docs/header.jpg" alt="iPhone Fotos" width="100%"></p>
+
+<p align="center">
+  <b><a href="#español">Español</a></b> · <b><a href="#english">English</a></b>
+</p>
+
+---
+
+## Español
+
+**iPhone Fotos** es una app de Windows para sacar las fotos y vídeos del iPhone por cable USB: rápida, sencilla y sin instalar nada más.
+
+### Descargar y usar
+
+1. Descarga `iPhoneFotos.exe` desde [Releases](../../releases/latest). Es un único archivo: no hay que instalar nada más.
+2. Conecta el iPhone, desbloquéalo y pulsa **Confiar** si te lo pregunta.
+3. Elige el rango (24 h, 48 h, 1 semana… o **Desde la última descarga**), marca fotos (o ninguna para llevártelas todas) y pulsa **Descargar**.
+
+La app se queda junto al reloj y **se abre sola al conectar el iPhone** (se puede desactivar en Ajustes o con clic derecho en el icono; para cerrarla del todo: clic derecho › Salir).
+
+**Requisitos:** Windows 10/11 y el driver de Apple, que viene con **Dispositivos Apple** o **iTunes** (Microsoft Store).
+
+### Qué hace
+
+- **Lectura directa del iPhone.** Con el servicio de Apple instalado y el iPhone en «Confiar», la app lee la carpeta de fotos directamente: la lista completa sale en segundos (unas 22.000 fotos en 50 s la primera vez y 0,3 s las siguientes). Si no, usa la vía de Windows.
+- **Miniaturas al instante.** Vienen hechas y giradas por el propio iPhone, varias a la vez, empezando por el centro de la pantalla y siguiendo hacia donde te mueves. Se guardan en caché.
+- **Rangos con contador:** 24 h, 48 h, 1 y 2 semanas, 1, 3, 6 y 12 meses, todo, fechas a medida y «Desde la última descarga». Filtros por fotos, vídeos y capturas, y **Solo las no descargadas**.
+- **Selección cómoda:** clic, Mayús+clic, arrastrando un recuadro, por día, Ctrl+A, Esc.
+- **Visor** a pantalla completa (doble clic o Espacio), con HEIC en alta calidad y vídeos.
+- **Descargas seguras:** progreso, velocidad y tiempo restante; nunca deja archivos a medias; fecha de los archivos = fecha de captura; reintentos.
+- **No duplica:** recuerda lo descargado de cada iPhone (aunque muevas las fotos de carpeta) y salta lo que ya está en el destino.
+- **Cada iPhone recuerda su carpeta** de guardado, su última descarga y su estado.
+- **Live Photos** (vídeo junto a la foto, opcional) y **fotos editadas** en el iPhone: se ve una sola, la editada, y si quieres se guarda también la original.
+- **iCloud:** botón **iCloud** para ver iCloud Fotos dentro de la app y descargar de ahí sin copiar toda la fototeca al disco; o la carpeta de iCloud para Windows en la misma cuadrícula.
+- Carpetas por año/mes/día, nombre original o por fecha, HEIC original, JPG o los dos.
+
+### Privacidad
+
+Todo ocurre en tu PC. La app no envía datos a ningún sitio. Solo se conecta a internet si abres la vista de iCloud (icloud.com, con tu propio inicio de sesión de Apple, que la app no ve).
+
+---
+
+## English
+
+**iPhone Fotos** is a Windows app to copy photos and videos from your iPhone over USB: fast, simple, nothing else to install. (The interface is in Spanish.)
+
+### Download and use
+
+1. Download `iPhoneFotos.exe` from [Releases](../../releases/latest). It is a single file: no installer.
+2. Connect the iPhone, unlock it and tap **Trust** if asked.
+3. Pick a range (24 h, 48 h, 1 week… or **Since last download**), select photos (or none to take them all) and click **Descargar** (Download).
+
+The app lives in the system tray and **opens by itself when the iPhone is plugged in** (can be turned off in Settings or from the tray icon; to quit: right-click › Salir).
+
+**Requirements:** Windows 10/11 and Apple's driver, which comes with **Apple Devices** or **iTunes** (Microsoft Store).
+
+### Features
+
+- **Direct iPhone access.** With Apple's service installed and the iPhone trusted, the app reads the camera roll directly: the full list appears in seconds (about 22,000 photos in 50 s the first time, 0.3 s afterwards). Otherwise it falls back to Windows' own (WPD) access.
+- **Instant thumbnails.** Pre-rendered and correctly rotated by the iPhone itself, fetched in parallel, starting from the centre of the screen and following the scroll direction. Cached on disk.
+- **Ranges with counts:** 24 h, 48 h, 1 and 2 weeks, 1, 3, 6 and 12 months, all, custom dates and "since last download". Filters for photos, videos and screenshots, plus **only not yet downloaded**.
+- **Easy selection:** click, Shift+click, rubber-band drag, per day, Ctrl+A, Esc.
+- **Full-screen viewer** (double click or Space) with high-quality HEIC and video playback.
+- **Safe downloads:** progress, speed and time left; never leaves half-written files; file dates = capture dates; automatic retries.
+- **No duplicates:** remembers what was downloaded from each iPhone (even if you move the files) and skips what is already in the destination.
+- **Each iPhone remembers its own destination folder**, last download and status.
+- **Live Photos** (video next to the photo, optional) and **photos edited on the iPhone**: only the edited one is shown, optionally saving the original too.
+- **iCloud:** an **iCloud** button opens iCloud Photos inside the app so you can download from there without syncing the whole library to disk; or use the iCloud for Windows folder in the same grid.
+- Folders by year/month/day, original or date-based names, original HEIC, JPG or both.
+
+### Privacy
+
+Everything happens on your PC. The app sends no data anywhere. It only goes online if you open the iCloud view (icloud.com, with your own Apple sign-in, which the app never sees).
+
+---
+
+## Development
+
+- `src/IPhoneFotos`: .NET 10 WinForms + WebView2. The UI lives in `wwwroot/` (HTML/CSS/JS, embedded in the exe).
+  - `Apple/AppleLink.cs`: direct channel — usbmuxd (Apple's service, `127.0.0.1:27015`), lockdown (TLS with the pairing record created by "Trust") and AFC (file access, partial reads).
+  - `DeviceService*.cs`: all device access on its own prioritised thread (direct channel first, WPD via MediaDevices as fallback), iCloud folder source, downloads.
+  - `AfcThumbs.cs`: parallel thumbnail workers (`/PhotoData/Thumbnails/V2/…/5005.JPG`).
+  - `Imaging.cs`: HEIC→JPG and fallback thumbnails with Magick.NET (bundles libheif; no Windows codecs needed).
+  - `ICloudView.cs` / `CloudImport.cs`: icloud.com inside the app; downloads are placed by capture date.
+  - `MainForm.cs`: window, tray icon, start with Windows (`HKCU\…\Run`, `--tray`), bridge to the UI.
+- Try the UI without an iPhone: `python -m http.server -d src/IPhoneFotos/wwwroot` (mock data in `mock.js`; supports `?state=none|locked|empty`, `?n=5000`, `?fast=1`).
+- Live-edit the UI inside the real app: set `IPHONEFOTOS_WEB=<path to wwwroot>` (also enables F12 dev tools).
+- Diagnose the direct channel: `iPhoneFotos.exe --afc-probe out.txt` (read-only).
+- Build (.NET 10 SDK):
+
+```powershell
+dotnet publish src/IPhoneFotos -c Release -o dist
+```
+
+- App data: `%LOCALAPPDATA%\iPhoneFotos` (settings, thumbnail cache, per-iPhone index and download registry, `log.txt`).
+
+---
+
+## Licencia · License
+
+[MIT](LICENSE): úsalo, modifícalo, compártelo o véndelo libremente, manteniendo el aviso de copyright. · Use, modify, share or sell it freely, keeping the copyright notice.
+
+---
+
+<sub>iPhone, iCloud and iTunes are trademarks of Apple Inc. This project is not affiliated with or endorsed by Apple.</sub>

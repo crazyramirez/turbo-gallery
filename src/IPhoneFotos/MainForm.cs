@@ -1,0 +1,419 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
+
+namespace IPhoneFotos;
+
+public sealed class MainForm : Form
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName = "iPhone Fotos";
+    static readonly Color Bg = Color.FromArgb(0x0E, 0x0F, 0x12);
+
+    readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg };
+    readonly NotifyIcon tray;
+    readonly ICloudView icloudView;
+    CoreWebView2Environment? webEnv;
+    readonly DeviceService device;
+    readonly EventWaitHandle showEvent;
+    JsonObject settings;
+    bool allowShow, webReady, webStarted, quitting, trayHintShown;
+    readonly string? devWebDir = Environment.GetEnvironmentVariable("IPHONEFOTOS_WEB");
+
+    public MainForm(bool startHidden)
+    {
+        allowShow = !startHidden;
+        settings = Store.LoadSettings();
+        Text = $"iPhone Fotos {Application.ProductVersion}";
+        BackColor = Bg;
+        MinimumSize = new Size(940, 620);
+        StartPosition = FormStartPosition.Manual;
+        RestoreBounds_();
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
+            if (s != null) Icon = new Icon(s);
+        Controls.Add(web);
+        icloudView = new ICloudView(CurrentOptions, Store.Log);
+        icloudView.Back += () => { icloudView.Visible = false; web.Visible = true; web.Focus(); };
+        Controls.Add(icloudView);
+
+        tray = new NotifyIcon { Icon = Icon, Text = $"iPhone Fotos {Application.ProductVersion}", Visible = true };
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Abrir iPhone Fotos", null, (_, _) => ShowMain());
+        var auto = new ToolStripMenuItem("Abrir al conectar el iPhone") { CheckOnClick = true };
+        auto.Checked = AutoStart;
+        auto.CheckedChanged += (_, _) => { settings["autoStart"] = auto.Checked; ApplyAutoStart(); Store.SaveSettings(settings); PostJson(new { type = "init", settings, version = Application.ProductVersion }); };
+        menu.Opening += (_, _) => auto.Checked = AutoStart;
+        menu.Items.Add(auto);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Salir", null, (_, _) => Quit());
+        tray.ContextMenuStrip = menu;
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowMain(); };
+        tray.BalloonTipClicked += (_, _) => ShowMain();
+
+        CreateHandle();
+        ApplyAutoStart();
+
+        showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowEventName);
+        new Thread(() => { while (showEvent.WaitOne()) { if (IsDisposed) return; BeginInvoke(ShowMain); } }) { IsBackground = true }.Start();
+
+        device = new DeviceService(PostFromDevice);
+        device.DeviceArrived += name => BeginInvoke(() =>
+        {
+            if (!AutoStart && !Visible) return;
+            if (!Visible || WindowState == FormWindowState.Minimized) ShowMain();
+            tray.ShowBalloonTip(3000, "iPhone conectado", $"{name}: elige qué fotos quieres sacar.", ToolTipIcon.Info);
+        });
+        device.DeviceDest += dest => BeginInvoke(() =>
+        {
+            // Cada iPhone recuerda su carpeta: al conectarlo se vuelve a ella.
+            var cur = (string?)settings["dest"] ?? Store.DefaultDest;
+            if (string.IsNullOrWhiteSpace(dest)) { device.RememberDest(cur); return; }
+            if (!Directory.Exists(dest)) return;   // movida o borrada: se queda la actual
+            if (dest == cur) return;
+            settings["dest"] = dest;
+            Store.SaveSettings(settings);
+            PostJson(new { type = "init", settings, version = Application.ProductVersion });
+        });
+        device.Start();
+        ApplyCloud();
+    }
+
+    DownloadOptions CurrentOptions() => new()
+    {
+        Dest = (string?)settings["dest"] ?? Store.DefaultDest,
+        Layout = (string?)settings["layout"] ?? "ym",
+        Naming = (string?)settings["naming"] ?? "orig",
+        Live = (bool?)settings["live"] ?? true,
+        Heic = (string?)settings["heic"] ?? "keep",
+        Originals = (bool?)settings["origToo"] ?? false,
+    };
+
+    void ApplyCloud() => device.SetCloud((bool?)settings["icloud"] ?? true, (string?)settings["icloudDir"] ?? "");
+
+    bool AutoStart => settings["autoStart"]?.GetValue<bool>() ?? true;
+
+    // ---------- ventana ----------
+
+    protected override void SetVisibleCore(bool value)
+    {
+        if (!allowShow) { value = false; if (!IsHandleCreated) CreateHandle(); }
+        base.SetVisibleCore(value);
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int on = 1, color = Bg.R | Bg.G << 8 | Bg.B << 16;
+        DwmSetWindowAttribute(Handle, 20, ref on, 4);       // barra de título oscura
+        DwmSetWindowAttribute(Handle, 35, ref color, 4);    // mismo color que la app (Windows 11)
+    }
+
+    void ShowMain()
+    {
+        allowShow = true;
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        BringToFront();
+        TopMost = true; TopMost = false;   // traer al frente aunque otra app tenga el foco
+        _ = StartWeb();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        _ = StartWeb();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        SaveBounds();
+        if (!quitting && e.CloseReason == CloseReason.UserClosing && AutoStart)
+        {
+            // Sigue vigilando en la bandeja para abrirse al conectar el iPhone.
+            e.Cancel = true;
+            Hide();
+            if (!trayHintShown)
+            {
+                trayHintShown = true;
+                tray.ShowBalloonTip(4000, "iPhone Fotos sigue atento",
+                    "Se abrirá sola cuando conectes tu iPhone. Para cerrarla del todo: clic derecho en este icono › Salir.", ToolTipIcon.Info);
+            }
+            return;
+        }
+        quitting = true;
+        tray.Visible = false;
+        device.Dispose();
+        base.OnFormClosing(e);
+    }
+
+    void Quit()
+    {
+        quitting = true;
+        Close();
+        Application.Exit();
+    }
+
+    void RestoreBounds_()
+    {
+        var b = settings["win"] as JsonObject;
+        var wa = Screen.PrimaryScreen!.WorkingArea;
+        var r = new Rectangle(wa.X + (wa.Width - 1320) / 2, wa.Y + (wa.Height - 860) / 2, 1320, 860);
+        if (b != null)
+        {
+            var saved = new Rectangle((int)b["x"]!, (int)b["y"]!, (int)b["w"]!, (int)b["h"]!);
+            if (Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(saved))) r = saved;
+            if ((bool?)b["max"] == true) WindowState = FormWindowState.Maximized;
+        }
+        Bounds = r;
+    }
+
+    void SaveBounds()
+    {
+        if (!Visible) return;
+        var r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        settings["win"] = new JsonObject { ["x"] = r.X, ["y"] = r.Y, ["w"] = r.Width, ["h"] = r.Height, ["max"] = WindowState == FormWindowState.Maximized };
+        Store.SaveSettings(settings);
+    }
+
+    void ApplyAutoStart()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (AutoStart) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --tray");
+            else k.DeleteValue(RunName, false);
+        }
+        catch (Exception ex) { Store.Log("autoarranque: " + ex.Message); }
+    }
+
+    // ---------- WebView2 ----------
+
+    async Task StartWeb()
+    {
+        if (webStarted) return;
+        webStarted = true;
+        try
+        {
+            var env = await CoreWebView2Environment.CreateAsync(null, Store.WebViewData);
+            webEnv = env;
+            await web.EnsureCoreWebView2Async(env);
+        }
+        catch (Exception ex)
+        {
+            Store.Log("webview2: " + ex);
+            MessageBox.Show(this, "Falta el componente Microsoft Edge WebView2 Runtime.\n\nDescárgalo gratis de microsoft.com (WebView2) y vuelve a abrir la app.",
+                "iPhone Fotos", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        var core = web.CoreWebView2;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = devWebDir != null;
+        core.Settings.AreDefaultContextMenusEnabled = devWebDir != null;
+        core.Settings.AreDevToolsEnabled = devWebDir != null;
+        core.Settings.IsGeneralAutofillEnabled = false;
+        core.Settings.IsPasswordAutosaveEnabled = false;
+        core.AddWebResourceRequestedFilter("https://app.local/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += ServeApp;
+        core.WebMessageReceived += OnWebMessage;
+        core.NewWindowRequested += (_, e) => { e.Handled = true; };
+        core.Navigate("https://app.local/index.html");
+    }
+
+    void ServeApp(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var path = Uri.UnescapeDataString(new Uri(e.Request.Uri).AbsolutePath.TrimStart('/'));
+        if (path == "") path = "index.html";
+        // Miniaturas y vista previa las lee la propia app (mismo origen, sin depender de permisos de carpeta).
+        if (path.StartsWith("thumbs/") || path.StartsWith("preview/"))
+        {
+            ServeFile(e, path.StartsWith("thumbs/") ? Store.Thumbs : Store.Preview, path[(path.IndexOf('/') + 1)..]);
+            return;
+        }
+        Stream? s = null;
+        if (devWebDir != null)
+        {
+            var f = Path.Combine(devWebDir, path.Replace('/', '\\'));
+            if (File.Exists(f)) s = new MemoryStream(File.ReadAllBytes(f));
+        }
+        var asm = Assembly.GetExecutingAssembly();
+        s ??= asm.GetManifestResourceStream("web/" + path) ?? asm.GetManifestResourceStream("web/" + path.Replace('/', '\\'));
+        var env = web.CoreWebView2.Environment;
+        if (s == null) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); return; }
+        var mime = Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".html" => "text/html; charset=utf-8",
+            ".js" => "text/javascript; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            _ => "application/octet-stream",
+        };
+        e.Response = env.CreateWebResourceResponse(s, 200, "OK", $"Content-Type: {mime}\nCache-Control: no-store");
+    }
+
+    void ServeFile(CoreWebView2WebResourceRequestedEventArgs e, string dir, string name)
+    {
+        var env = web.CoreWebView2.Environment;
+        var file = Path.Combine(dir, Path.GetFileName(name));
+        if (!File.Exists(file)) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); return; }
+        var mime = Path.GetExtension(file).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".gif" => "image/gif", ".webp" => "image/webp",
+            ".mp4" or ".mov" or ".m4v" => "video/mp4", _ => "application/octet-stream",
+        };
+        var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long len = fs.Length;
+        string range = "";
+        try { range = e.Request.Headers.GetHeader("Range") ?? ""; } catch { }
+        // Rangos para poder saltar dentro de los vídeos.
+        var m = System.Text.RegularExpressions.Regex.Match(range, @"bytes=(\d*)-(\d*)");
+        if (m.Success && len > 0)
+        {
+            long a = m.Groups[1].Value == "" ? Math.Max(0, len - long.Parse(m.Groups[2].Value)) : long.Parse(m.Groups[1].Value);
+            long b = m.Groups[1].Value != "" && m.Groups[2].Value != "" ? Math.Min(long.Parse(m.Groups[2].Value), len - 1) : len - 1;
+            if (a >= len) { fs.Dispose(); e.Response = env.CreateWebResourceResponse(null, 416, "Range Not Satisfiable", $"Content-Range: bytes */{len}"); return; }
+            fs.Position = a;
+            var part = new MemoryStream();
+            long left = b - a + 1;
+            var buf = new byte[1 << 20];
+            while (left > 0) { int n = fs.Read(buf, 0, (int)Math.Min(buf.Length, left)); if (n <= 0) break; part.Write(buf, 0, n); left -= n; }
+            fs.Dispose();
+            part.Position = 0;
+            e.Response = env.CreateWebResourceResponse(part, 206, "Partial Content",
+                $"Content-Type: {mime}\nAccept-Ranges: bytes\nContent-Range: bytes {a}-{b}/{len}\nContent-Length: {b - a + 1}");
+            return;
+        }
+        e.Response = env.CreateWebResourceResponse(fs, 200, "OK",
+            $"Content-Type: {mime}\nAccept-Ranges: bytes\nContent-Length: {len}\nCache-Control: max-age=31536000");
+    }
+
+    void PostFromDevice(object msg)
+    {
+        // Se serializa en el hilo del iPhone; la interfaz solo recibe el texto.
+        string json;
+        try { json = JsonSerializer.Serialize(msg, Store.Json); }
+        catch (Exception ex) { Store.Log("serializar: " + ex.Message); return; }
+        if (IsDisposed || !IsHandleCreated) return;
+        try { BeginInvoke(() => { if (webReady) web.CoreWebView2?.PostWebMessageAsJson(json); }); } catch { }
+    }
+
+    void PostJson(object msg) => PostFromDevice(msg);
+
+    void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var m = doc.RootElement;
+            string type = m.GetProperty("type").GetString() ?? "";
+            switch (type)
+            {
+                case "ready":
+                    webReady = true;
+                    PostJson(new { type = "init", settings, version = Application.ProductVersion });
+                    device.Hello();
+                    break;
+                case "want":
+                    device.SetWanted(Strings(m, "visible"), Strings(m, "ahead"), Strings(m, "hq"), Strings(m, "hqAhead"));
+                    break;
+                case "download":
+                    device.StartDownload(Strings(m, "ids"), CurrentOptions());
+                    break;
+                case "cancel": device.CancelDownload(); break;
+                case "preview":
+                    device.RequestPreview(m.TryGetProperty("id", out var pid) && pid.ValueKind == JsonValueKind.String ? pid.GetString() : null);
+                    break;
+                case "rescan": device.Rescan(); break;
+                case "saveSettings":
+                    if (JsonNode.Parse(m.GetProperty("settings").GetRawText()) is JsonObject ns)
+                    {
+                        bool autoBefore = AutoStart;
+                        var destBefore = (string?)settings["dest"];
+                        string cloudBefore = $"{settings["icloud"]}|{settings["icloudDir"]}";
+                        foreach (var kv in ns) settings[kv.Key] = kv.Value?.DeepClone();
+                        Store.SaveSettings(settings);
+                        if (AutoStart != autoBefore) ApplyAutoStart();
+                        if ($"{settings["icloud"]}|{settings["icloudDir"]}" != cloudBefore) ApplyCloud();
+                        if ((string?)settings["dest"] is string nd && nd != destBefore) device.RememberDest(nd);
+                    }
+                    break;
+                case "pickFolder": PickFolder(); break;
+                case "pickICloud": PickICloud(); break;
+                case "openICloud":
+                    if (webEnv != null) { web.Visible = false; _ = icloudView.ShowAsync(webEnv); }
+                    break;
+                case "getICloud":
+                    // iCloud para Windows en Microsoft Store (gratis, de Apple).
+                    Process.Start(new ProcessStartInfo("ms-windows-store://pdp/?productid=9PKTQ5699M62") { UseShellExecute = true });
+                    break;
+                case "openFolder":
+                    var dir = m.TryGetProperty("path", out var dp) ? dp.GetString() : (string?)settings["dest"];
+                    if (!string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); Process.Start("explorer.exe", $"\"{dir}\""); }
+                    break;
+                case "reveal":
+                    var rp = m.GetProperty("path").GetString();
+                    if (rp != null && File.Exists(rp)) Process.Start("explorer.exe", $"/select,\"{rp}\"");
+                    break;
+                case "openPath":
+                    var op = m.GetProperty("path").GetString();
+                    if (op != null && op.StartsWith(Store.Preview, StringComparison.OrdinalIgnoreCase) && File.Exists(op))
+                        Process.Start(new ProcessStartInfo(op) { UseShellExecute = true });
+                    break;
+                case "hide": Close(); break;
+            }
+        }
+        catch (Exception ex) { Store.Log("mensaje: " + ex); }
+    }
+
+    static List<string> Strings(JsonElement m, string name) =>
+        m.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array
+            ? a.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x != "").ToList()
+            : new();
+
+    void PickFolder()
+    {
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "Elige dónde guardar las fotos y vídeos del iPhone",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true,
+            InitialDirectory = (string?)settings["dest"] ?? Store.DefaultDest,
+        };
+        if (dlg.ShowDialog(this) == DialogResult.OK)
+        {
+            settings["dest"] = dlg.SelectedPath;
+            Store.SaveSettings(settings);
+            device.RememberDest(dlg.SelectedPath);
+            PostJson(new { type = "init", settings, version = Application.ProductVersion });
+        }
+    }
+
+    void PickICloud()
+    {
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "Elige la carpeta de Fotos de iCloud (la que crea iCloud para Windows)",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+            InitialDirectory = DeviceService.FindCloudDir() ?? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+        };
+        if (dlg.ShowDialog(this) == DialogResult.OK)
+        {
+            settings["icloudDir"] = dlg.SelectedPath;
+            settings["icloud"] = true;
+            Store.SaveSettings(settings);
+            ApplyCloud();
+            PostJson(new { type = "init", settings, version = Application.ProductVersion });
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+}
