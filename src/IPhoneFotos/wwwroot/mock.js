@@ -11,6 +11,7 @@ window.MockBackend = {
     // ?demo=N: fotos de ejemplo en demo/d00.jpg … (solo para capturas; no se incluyen en la app)
     const demo = +(q.get('demo') || 0);
     const items = [];
+    let mockDeleted = [];
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const now = Date.now();
@@ -138,6 +139,15 @@ window.MockBackend = {
           case 'rescan': status.state = 'scanning'; emit(status); setTimeout(() => { emit({ type: 'scan', active: false, count: N }); emit({ ...status, state: 'ready' }); }, 800); break;
           case 'icloudState': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: demo ? 'ok' : 'login', name: 'Ana García', email: 'ana@icloud.com' }), 500); break;
           case 'icloudLogin': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: 'ok', name: 'Ana García', email: 'ana@icloud.com' }), 900); break;
+          case 'manage': {
+            const ids = data.ids || [];
+            setTimeout(() => {
+              if (data.action === 'delete') { mockDeleted = items.filter((i) => ids.includes(i.id)); emit({ type: 'remove', ids }); emit({ type: 'managed', action: 'delete', ok: ids.length }); }
+              else if (data.action === 'undelete') { emit({ type: 'items', reset: false, items: mockDeleted }); emit({ type: 'managed', action: 'undelete', ok: mockDeleted.length }); mockDeleted = []; }
+              else { for (const it of items) if (ids.includes(it.id)) it.fv = data.action === 'fav'; emit({ type: 'managed', action: data.action, ok: ids.length }); }
+            }, 600);
+            break;
+          }
           case 'icloudLogout': emit({ type: 'icloudAcct', state: 'busy' }); setTimeout(() => emit({ type: 'icloudAcct', state: 'login' }), 700); break;
           case 'checkUpdate': {
             const cur = demo ? '1.3.0' : '1.0.0';
@@ -145,8 +155,8 @@ window.MockBackend = {
             let pct = 0;
             const tick = setInterval(() => {
               pct += 25;
-              if (pct > 100) { clearInterval(tick); emit({ type: 'update', state: 'ready', current: cur, version: '1.6.0' }); }
-              else emit({ type: 'update', state: 'downloading', current: cur, version: '1.6.0', pct });
+              if (pct > 100) { clearInterval(tick); emit({ type: 'update', state: 'ready', current: cur, version: '1.7.0' }); }
+              else emit({ type: 'update', state: 'downloading', current: cur, version: '1.7.0', pct });
             }, 300);
             break;
           }

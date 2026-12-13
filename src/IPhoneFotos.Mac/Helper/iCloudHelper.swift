@@ -15,6 +15,8 @@ import Cocoa
 import WebKit
 
 let home = URL(string: "https://www.icloud.com/photos/")!
+// Carpeta de paso para lo que se baje desde la web (la app lo coloca luego por fecha).
+let staging = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : NSTemporaryDirectory()
 
 func send(_ obj: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: obj) else { return }
@@ -30,7 +32,8 @@ func allowed(_ url: URL?) -> Bool {
         || h.hasSuffix(".icloud-content.com") || h.hasSuffix(".cdn-apple.com") || h.hasSuffix(".apple-cloudkit.com")
 }
 
-final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
+final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate, WKDownloadDelegate {
+    var downloads: [ObjectIdentifier: URL] = [:]
     var window: NSWindow!
     var web: WKWebView!
     var label: NSTextField!
@@ -165,6 +168,9 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             reply(id, ["ok": true])
+        case "status":
+            label.stringValue = msg["text"] as? String ?? ""
+            reply(id, ["ok": true])
         case "hide":
             window.orderOut(nil)
             reply(id, ["ok": true])
@@ -217,10 +223,48 @@ final class Helper: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loaded = true; flush() }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.shouldPerformDownload { decisionHandler(.download); return }
         if allowed(action.request.url) { decisionHandler(.allow); return }
         // Fuera de Apple: al navegador del Mac.
         if let u = action.request.url, u.scheme == "https" || u.scheme == "http" { NSWorkspace.shared.open(u) }
         decisionHandler(.cancel)
+    }
+
+    // ---------- descargas desde la web de iCloud ----------
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(response.canShowMIMEType ? .allow : .download)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping (URL?) -> Void) {
+        var name = (suggestedFilename as NSString).lastPathComponent
+        if name.isEmpty { name = "iCloud.zip" }
+        let dir = URL(fileURLWithPath: staging, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var url = dir.appendingPathComponent(name)
+        var n = 1
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appendingPathComponent(ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)")
+            n += 1
+        }
+        downloads[ObjectIdentifier(download)] = url
+        label.stringValue = "Descargando \(name)…"
+        completionHandler(url)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        send(["event": "download", "path": url.path])
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        let url = downloads.removeValue(forKey: ObjectIdentifier(download))
+        label.stringValue = "No se pudo descargar \(url?.lastPathComponent ?? "el archivo"). Prueba otra vez."
     }
 
     // Ventanas nuevas (p. ej. el inicio de sesión de Apple) se abren en la misma.

@@ -18,6 +18,12 @@ sealed class MacHelper : ICloudWeb, IDisposable
 
     /// <summary>Avisos del menú: open, quit, autoStart (con su valor).</summary>
     public event Action<string, bool>? Menu;
+    /// <summary>La ventana de iCloud se cerró.</summary>
+    public event Action? Closed;
+    /// <summary>Algo bajado desde la web de iCloud (archivo en la carpeta de paso).</summary>
+    public event Action<string>? Downloaded;
+
+    static string Staging => Path.Combine(Store.Root, "icloud-dl");
 
     public bool Available => File.Exists(HelperPath);
     static string HelperPath => Path.Combine(AppContext.BaseDirectory, "iCloudHelper");
@@ -31,6 +37,8 @@ sealed class MacHelper : ICloudWeb, IDisposable
             {
                 UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
+            Directory.CreateDirectory(Staging);
+            psi.ArgumentList.Add(Staging);
             proc = Process.Start(psi) ?? throw new IOException("no arranca el ayudante de iCloud");
             var p = proc;
             new Thread(() => ReadLoop(p)) { IsBackground = true, Name = "iCloudHelper" }.Start();
@@ -54,7 +62,12 @@ sealed class MacHelper : ICloudWeb, IDisposable
                     {
                         switch (ev.GetString())
                         {
-                            case "closed": loginVisible = false; break;
+                            case "closed": loginVisible = false; Closed?.Invoke(); break;
+                            case "download":
+                                if (m.TryGetProperty("path", out var dp) && dp.GetString() is string path
+                                    && Path.GetFullPath(path).StartsWith(Path.GetFullPath(Staging) + Path.DirectorySeparatorChar))
+                                    Downloaded?.Invoke(path);
+                                break;
                             case "menu":
                                 Menu?.Invoke(m.GetProperty("action").GetString() ?? "",
                                     m.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.True);
@@ -113,6 +126,14 @@ sealed class MacHelper : ICloudWeb, IDisposable
     }
 
     public bool LoginVisible => loginVisible;
+
+    /// <summary>Visor de Fotos de iCloud (ver, borrar, editar o descargar con la cuenta de la app).</summary>
+    public async Task ShowViewerAsync(string text)
+    {
+        await Call(new { cmd = "show", text });
+    }
+
+    public void SetStatus(string text) => _ = Call(new { cmd = "status", text }).ContinueWith(_ => { });
 
     public async Task ClearAsync() => await Call(new { cmd = "clear" });
 

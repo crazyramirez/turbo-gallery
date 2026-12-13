@@ -44,7 +44,7 @@ public sealed class MainForm : Form
             if (s != null) Icon = new Icon(s);
         Controls.Add(web);
         icloudView = new ICloudView(CurrentOptions, Store.Log);
-        icloudView.Back += () => { icloudView.Visible = false; web.Visible = true; web.Focus(); };
+        icloudView.Back += () => { icloudView.Visible = false; web.Visible = true; web.Focus(); device.RefreshLibrary(); };
         Controls.Add(icloudView);
 
         tray = new NotifyIcon { Icon = Icon, Text = $"iPhone Fotos {Application.ProductVersion}", Visible = true };
@@ -69,6 +69,15 @@ public sealed class MainForm : Form
 
         device = new DeviceService(PostFromDevice);
         icloud = new ICloudSession(icloudView);
+        manager = new PhotoManager(device, icloud, async text =>
+        {
+            var s = await icloud.StateAsync();
+            if (s is "ok" or "noweb") return s;
+            web.Visible = false;
+            s = await icloud.LoginAsync(text);
+            web.Visible = true;
+            return s;
+        }, PostJson);
         device.ResolveCloud = ResolveCloud;
         updater = new Updater(OnUpdate, () => (bool?)settings["autoUpdate"] ?? true);
         device.DeviceArrived += name => BeginInvoke(() =>
@@ -335,6 +344,7 @@ public sealed class MainForm : Form
     Updater updater = null!;
     bool updateNoticed;
     readonly ICloudSession icloud;
+    readonly PhotoManager manager;
 
     /// <summary>Desde el hilo del iPhone: enlaces de iCloud de esas fotos (o null si no hay sesión).</summary>
     Dictionary<string, CloudRes>? ResolveCloud(List<string> guids)
@@ -441,6 +451,9 @@ public sealed class MainForm : Form
                     break;
                 case "checkUpdate": _ = updater.Check(true); break;
                 case "icloudState": _ = SendICloudAccount(); break;
+                case "manage":
+                    if (webEnv != null) _ = manager.Run(m.GetProperty("action").GetString() ?? "", Strings(m, "ids"));
+                    break;
                 case "icloudLogin": _ = ICloudLogin(); break;
                 case "icloudLogout": _ = ICloudLogout(); break;
                 case "installUpdate": InstallUpdate([]); break;

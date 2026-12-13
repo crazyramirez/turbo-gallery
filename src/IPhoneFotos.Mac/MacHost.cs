@@ -25,6 +25,7 @@ sealed class MacHost
     readonly bool startHidden;
     readonly MacHelper helper = new();
     readonly ICloudSession icloud;
+    readonly PhotoManager manager;
 
     bool AutoStart => (bool?)settings["autoStart"] ?? true;
 
@@ -33,8 +34,21 @@ sealed class MacHost
         this.startHidden = startHidden;
         device = new DeviceService(Post);
         icloud = new ICloudSession(helper);
+        manager = new PhotoManager(device, icloud, icloud.LoginAsync, Post);
         if (helper.Available) device.ResolveCloud = ResolveCloud;
         updater = new Updater(OnUpdate, () => (bool?)settings["autoUpdate"] ?? true);
+        helper.Closed += () => device.RefreshLibrary();
+        helper.Downloaded += path => Task.Run(() =>
+        {
+            var opt = CurrentOptions();
+            var name = Path.GetFileName(path);
+            helper.SetStatus($"Guardando {name}…");
+            var r = CloudImport.Process(path, opt);
+            Store.Log($"iCloud: {name} -> guardadas {r.Saved}, ya estaban {r.Skipped}, errores {r.Errors.Count}");
+            helper.SetStatus(r.Saved + r.Skipped == 0 ? $"No se pudo guardar {name}: {string.Join("; ", r.Errors.Take(2))}"
+                : $"✓ {r.Saved} {(r.Saved == 1 ? "guardada" : "guardadas")}" + (r.Skipped > 0 ? $", {r.Skipped} ya estaban" : "")
+                  + $" en {opt.Dest}" + (r.Errors.Count > 0 ? $" · {r.Errors.Count} con error" : ""));
+        });
         helper.Menu += (action, value) =>
         {
             switch (action)
@@ -398,6 +412,10 @@ sealed class MacHost
                 case "checkUpdate": _ = updater.Check(true); break;
                 case "installUpdate": InstallUpdate([]); break;
                 case "icloudState": _ = SendICloudAccount(); break;
+                case "manage":
+                    if (helper.Available) _ = manager.Run(m.GetProperty("action").GetString() ?? "", Strings(m, "ids"));
+                    else Post(new { type = "managed", action = "", ok = 0, error = "Falta el ayudante de iCloud de la app." });
+                    break;
                 case "icloudLogin": _ = ICloudLogin(); break;
                 case "icloudLogout": _ = ICloudLogout(); break;
                 case "openReleases": Open("https://github.com/crazyramirez/iphone-fotos/releases/latest"); break;
@@ -425,7 +443,10 @@ sealed class MacHost
                     }
                     break;
                 case "pickFolder": _ = Task.Run(PickFolder); break;
-                case "openICloud": _ = icloud.LoginAsync("Fotos de iCloud"); break;
+                case "openICloud":
+                    if (helper.Available) _ = helper.ShowViewerAsync("Fotos de iCloud. Lo que borres o cambies aquí cambia en iCloud y en todos tus dispositivos. Lo que descargues irá a tu carpeta, ordenado por fecha.");
+                    else Open("https://www.icloud.com/photos/");
+                    break;
                 case "openFolder":
                     var dir = m.TryGetProperty("path", out var dp) ? dp.GetString() : (string?)settings["dest"];
                     if (!string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); Open(dir); }

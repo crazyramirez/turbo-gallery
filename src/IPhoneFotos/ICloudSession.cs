@@ -21,7 +21,8 @@ public interface ICloudWeb
 /// Habla con Fotos de iCloud usando la sesión que el usuario abrió en la app (página oficial de Apple; la app no
 /// ve la contraseña). Sabe si hay sesión, deja entrar y salir y, por el identificador de cada foto
 /// (ZCLOUDASSETGUID del iPhone), pide los enlaces de descarga del original, la versión editada y el vídeo de la
-/// Live Photo. Solo lee: nunca cambia nada en la fototeca de iCloud.
+/// Live Photo. Además, a petición del usuario (con confirmación en la interfaz), manda fotos a «Eliminado
+/// recientemente», las recupera o cambia su favorita: lo mismo que hace iCloud.com, nada más.
 /// </summary>
 public sealed class ICloudSession(ICloudWeb web)
 {
@@ -67,6 +68,29 @@ public sealed class ICloudSession(ICloudWeb web)
         try { await web.EnsureAsync(); await web.EvalAsync(Js.Logout); } catch (Exception ex) { Store.Log("iCloud salir: " + ex.Message); }
         await web.ClearAsync();
         Store.Log("iCloud: sesión cerrada");
+    }
+
+    /// <summary>Cambia campos de fotos (isDeleted, isFavorite). Devuelve id → "ok" o el error de iCloud.</summary>
+    public async Task<Dictionary<string, string>> ModifyAsync(List<string> guids, string field, int value)
+    {
+        if (field is not ("isDeleted" or "isFavorite")) throw new ArgumentException(field);
+        var result = new Dictionary<string, string>();
+        await web.EnsureAsync();
+        foreach (var chunk in guids.Chunk(100))
+        {
+            var js = Js.Modify.Replace("__GUIDS__", JsonSerializer.Serialize(chunk))
+                .Replace("__FIELDS__", JsonSerializer.Serialize(new Dictionary<string, object> { [field] = new { value } }));
+            var v = await web.EvalAsync(js);
+            if (v is not { ValueKind: JsonValueKind.Object } o || !o.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+            {
+                string err = v is { ValueKind: JsonValueKind.Object } e && e.TryGetProperty("err", out var x) ? x.ToString() : "sin respuesta";
+                foreach (var g in chunk) result[g] = err;
+                continue;
+            }
+            foreach (var p in o.GetProperty("items").EnumerateObject()) result[p.Name] = p.Value.GetString() ?? "?";
+            foreach (var g in chunk) result.TryAdd(g, "no encontrada en iCloud");
+        }
+        return result;
     }
 
     public async Task<Dictionary<string, CloudRes>?> LookupAsync(List<string> guids)
@@ -136,6 +160,34 @@ public sealed class ICloudSession(ICloudWeb web)
               try { await fetch('https://setup.icloud.com/setup/ws/1/logout', { method: 'POST', credentials: 'include', body: JSON.stringify({ trustBrowsers: false, allBrowsers: false }) }); } catch (e) {}
               window.__ipf = null;
               return true;
+            })()
+            """;
+
+        /// <summary>Actualiza campos de CPLAsset (como iCloud.com al borrar, recuperar o marcar favorita).</summary>
+        public const string Modify = "(async()=>{" + Setup + """
+              let s = await ipfSetup(false);
+              if (!s.base) return { ok: false, err: 'login' };
+              const call = async (path, body) => {
+                const go = () => fetch(s.base.replace('/records/lookup', path), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+                let r = await go();
+                if (r.status === 401 || r.status === 421) { s = await ipfSetup(true); if (!s.base) throw 'login'; r = await go(); }
+                if (!r.ok) throw 'http ' + r.status;
+                return r.json();
+              };
+              try {
+                const guids = __GUIDS__, fields = __FIELDS__, zoneID = { zoneName: 'PrimarySync' }, out = {};
+                const look = await call('/records/lookup', { records: guids.map((g) => ({ recordName: g })), zoneID });
+                const ops = [];
+                for (const a of look.records || []) {
+                  if (a.serverErrorCode || !a.recordChangeTag) { out[a.recordName] = a.serverErrorCode || 'sin versión'; continue; }
+                  ops.push({ operationType: 'update', record: { recordName: a.recordName, recordType: a.recordType || 'CPLAsset', recordChangeTag: a.recordChangeTag, fields } });
+                }
+                if (ops.length) {
+                  const m = await call('/records/modify', { operations: ops, zoneID, atomic: false, desiredKeys: Object.keys(fields) });
+                  for (const r of m.records || []) out[r.recordName] = r.serverErrorCode ? r.serverErrorCode + (r.reason ? ': ' + r.reason : '') : 'ok';
+                }
+                return { ok: true, items: out };
+              } catch (e) { return { ok: false, err: String(e) }; }
             })()
             """;
 

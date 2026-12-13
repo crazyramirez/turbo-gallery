@@ -649,3 +649,20 @@ html[data-os=mac] .win-only { display: none !important; }
 .acct .danger { color: #ff453a; box-shadow: inset 0 0 0 1px rgba(255, 69, 58, .45); }
 .acct-note { margin-top: 8px; }
 .acct button { white-space: nowrap; }
+
+/* gestionar: borrar y favoritas */
+.danger-link { color: #ff453a; }
+.lb-del:hover { background: rgba(255,69,58,.22); }
+#lbFav { cursor: pointer; }
+.ask { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgba(0,0,0,.45); backdrop-filter: blur(6px); animation: fade .15s; }
+.ask[hidden] { display: none; }
+.ask-box { width: min(420px, calc(100vw - 40px)); padding: 24px 24px 18px; border-radius: 18px; background: var(--glass2, #1c1c1f);
+  box-shadow: inset 0 0 0 1px var(--line2), 0 24px 60px rgba(0,0,0,.5); text-align: center; animation: rise .2s var(--ease); }
+.ask-ico { width: 46px; height: 46px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,69,58,.15); color: #ff453a; }
+.ask-ico svg { width: 24px; height: 24px; }
+.ask h2 { font-size: 17px; font-weight: 650; margin: 0 0 8px; color: var(--text); }
+.ask p { font-size: 13.5px; line-height: 1.5; color: var(--text2); margin: 0 0 18px; }
+.ask-btns { display: flex; gap: 10px; justify-content: center; }
+.ask-btns button { flex: 1; height: 38px; border-radius: 10px; font-weight: 600; font-size: 14px; }
+button.danger { background: #ff3b30; color: #fff; }
+button.danger:hover { background: #ff453a; }

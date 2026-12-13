@@ -54,12 +54,13 @@ La app se queda junto al reloj y **se abre sola al conectar el iPhone** (se pued
 - **No duplica:** recuerda lo descargado de cada iPhone (aunque muevas las fotos de carpeta) y salta lo que ya está en el destino.
 - **Cada iPhone recuerda su carpeta** de guardado, su última descarga y su estado.
 - **Live Photos** (vídeo junto a la foto, opcional) y **fotos editadas** en el iPhone: se ve una sola, la editada, y si quieres se guarda también la original.
+- **Gestionar:** borra fotos (del iPhone o de iCloud: van a «Eliminado recientemente», con **Deshacer**) y marca o quita favoritas desde la propia app, sola o en grupo (tecla Supr). Con Fotos de iCloud, el iPhone e iCloud son la misma fototeca: el cambio llega a todos tus dispositivos. El botón **iCloud** de la barra lateral abre Fotos de iCloud con tu cuenta para lo demás (editar, álbumes).
 - **Carpeta de iCloud para Windows (opcional):** si ya usas esa app, sus fotos aparecen en la misma cuadrícula. No hace falta para bajar de iCloud.
 - Carpetas por año/mes/día, nombre original o por fecha, HEIC original, JPG o los dos.
 
 ### Privacidad
 
-Todo ocurre en tu ordenador. La app no envía datos a ningún sitio. Solo se conecta a internet para buscar actualizaciones en GitHub y, si bajas fotos que solo están en iCloud, para pedírselas a Apple con tu sesión de iCloud (iniciada en la página de Apple; la app no ve tu contraseña y solo lee, nunca cambia nada en iCloud).
+Todo ocurre en tu ordenador. La app no envía datos a ningún sitio. Solo se conecta a internet para buscar actualizaciones en GitHub y para hablar con Fotos de iCloud con tu sesión (iniciada en la página de Apple; la app no ve tu contraseña). En iCloud solo cambia algo cuando tú lo pides: borrar (a «Eliminado recientemente», recuperable 30 días) o marcar favorita. Nunca escribe en el iPhone por el cable.
 
 ---
 
@@ -92,12 +93,13 @@ The app lives in the system tray and **opens by itself when the iPhone is plugge
 - **No duplicates:** remembers what was downloaded from each iPhone (even if you move the files) and skips what is already in the destination.
 - **Each iPhone remembers its own destination folder**, last download and status.
 - **Live Photos** (video next to the photo, optional) and **photos edited on the iPhone**: only the edited one is shown, optionally saving the original too.
+- **Manage:** delete photos (on the iPhone or iCloud-only: they go to Recently Deleted, with **Undo**) and favorite or unfavorite them from the app, one or many (Delete key). With iCloud Photos the iPhone and iCloud are one library, so the change reaches all your devices. The **iCloud** sidebar button opens iCloud Photos with your account for anything else (editing, albums).
 - **iCloud for Windows folder (optional):** if you already use that app, its photos show up in the same grid. Not needed to download from iCloud.
 - Folders by year/month/day, original or date-based names, original HEIC, JPG or both.
 
 ### Privacy
 
-Everything happens on your computer. The app sends no data anywhere. It only goes online to check GitHub for updates and, if you download iCloud-only items, to ask Apple for them with your iCloud session (signed in on Apple's page; the app never sees your password and only reads, never changes anything in iCloud).
+Everything happens on your computer. The app sends no data anywhere. It only goes online to check GitHub for updates and to talk to iCloud Photos with your session (signed in on Apple's page; the app never sees your password). It only changes something in iCloud when you ask: delete (to Recently Deleted, recoverable for 30 days) or favorite. It never writes to the iPhone over the cable.
 
 ---
 

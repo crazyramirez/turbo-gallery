@@ -1177,7 +1177,7 @@ public sealed partial class DeviceService : IDisposable
 
     void SendAllItems()
     {
-        var list = items.Values.Where(i => !i.Companion).ToList();
+        var list = items.Values.Where(i => !i.Companion && !Gone(i)).ToList();
         foreach (var it in list) Mark(it);
         post(new { type = "items", reset = true, items = list });
     }
@@ -1185,7 +1185,7 @@ public sealed partial class DeviceService : IDisposable
     void SendItems(List<MediaItem> list)
     {
         foreach (var it in list) Mark(it);
-        post(new { type = "items", reset = false, items = list.Where(i => !i.Companion).ToList() });
+        post(new { type = "items", reset = false, items = list.Where(i => !i.Companion && !Gone(i)).ToList() });
     }
 
     void Mark(MediaItem it)

@@ -81,7 +81,7 @@ public sealed class ICloudView : Panel, ICloudWeb
     {
         Visible = true;
         BringToFront();
-        SetStatus("Elige fotos en iCloud y pulsa el botón de descargar: irán a tu carpeta, ordenadas por fecha.");
+        SetStatus("Fotos de iCloud. Lo que borres o cambies aquí cambia en iCloud y en todos tus dispositivos. Lo que descargues irá a tu carpeta, ordenado por fecha.");
         await EnsureAsync(env);
     }
 

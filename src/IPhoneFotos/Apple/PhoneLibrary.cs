@@ -16,6 +16,8 @@ public static class PhoneLibrary
     {
         /// <summary>Identificador de la foto en Fotos de iCloud (ZCLOUDASSETGUID), para pedir el original.</summary>
         public string? CloudGuid { get; init; }
+        /// <summary>En «Eliminado recientemente» (su archivo sigue en /DCIM hasta que se borre del todo).</summary>
+        public bool Trashed { get; init; }
         /// <summary>Carpeta y archivo tal como aparecen en /DCIM (p. ej. 198APPLE/IMG_8851.JPG).</summary>
         public string Key => Dir[(Dir.LastIndexOf('/') + 1)..] + "/" + File;
         /// <summary>Miniatura de 360×480 que guarda el propio iPhone, ya girada y con las ediciones.</summary>
@@ -72,7 +74,7 @@ public static class PhoneLibrary
             var rows = new List<(long pk, object?[] r)>();
             foreach (var r in db.Scan(t.root))
             {
-                if (L(r, iTrash) != 0 || L(r, iHidden) != 0 || L(r, iVis) != 0) continue;
+                if (L(r, iHidden) != 0 || L(r, iVis) != 0) continue;
                 if (S(r, iDir) is null || S(r, iFile) is null) continue;
                 rows.Add((L(r, 0), r));
             }
@@ -86,7 +88,7 @@ public static class PhoneLibrary
                 long sub = L(r, iSub);
                 list.Add(new Asset(pk, S(r, iUuid) ?? pk.ToString(), S(r, iDir)!, S(r, iFile)!,
                     (long)((978307200 + D(r, iDate)) * 1000), L(r, iKind) == 1, sub == 10, sub == 2, L(r, iFav) != 0,
-                    (int)L(r, iW), (int)L(r, iH), o.name, o.size) { CloudGuid = S(r, iCloudGuid) });
+                    (int)L(r, iW), (int)L(r, iH), o.name, o.size) { CloudGuid = S(r, iCloudGuid), Trashed = L(r, iTrash) != 0 });
             }
             log?.Invoke($"fototeca: {list.Count} (fotos {tAssets} ms, total {sw.ElapsedMilliseconds} ms, {db.PagesRead} páginas)");
             return list;

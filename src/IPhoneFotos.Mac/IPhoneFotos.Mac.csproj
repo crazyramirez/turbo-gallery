@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\IPhoneFotos\Apple\*.cs" Link="Shared\Apple\%(Filename)%(Extension)" />
-    <Compile Include="..\IPhoneFotos\AfcThumbs.cs;..\IPhoneFotos\DeviceService*.cs;..\IPhoneFotos\Imaging.cs;..\IPhoneFotos\Models.cs;..\IPhoneFotos\Store.cs;..\IPhoneFotos\Updater.cs;..\IPhoneFotos\AfcProbe.cs;..\IPhoneFotos\ICloudSession.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="..\IPhoneFotos\AfcThumbs.cs;..\IPhoneFotos\DeviceService*.cs;..\IPhoneFotos\Imaging.cs;..\IPhoneFotos\Models.cs;..\IPhoneFotos\Store.cs;..\IPhoneFotos\Updater.cs;..\IPhoneFotos\AfcProbe.cs;..\IPhoneFotos\ICloudSession.cs;..\IPhoneFotos\CloudImport.cs;..\IPhoneFotos\PhotoManager.cs" Link="Shared\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\IPhoneFotos\wwwroot\**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

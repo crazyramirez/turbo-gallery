@@ -665,6 +665,10 @@ function updateBar() {
   $('#btnAll').hidden = !connected || !total || n === total;
   $('#btnAll').textContent = S.sel.size ? `Seleccionar las ${nf.format(total)}` : 'Seleccionar todo';
   $('#btnNone').hidden = !S.sel.size;
+  const sm = S.sel.size && connected ? selectedItems().filter(canManage) : [];
+  $('#btnDel').hidden = $('#btnFav').hidden = !sm.length;
+  $('#btnDel').textContent = sm.length ? `Borrar ${nf.format(sm.length)}` : 'Borrar';
+  $('#btnFav').textContent = sm.length && sm.every((i) => i.fv) ? 'Quitar favorita' : 'Marcar favorita';
   const btn = $('#btnDownload');
   const dn = S.sel.size ? n : td;
   btn.disabled = !connected || !dn || !!(S.dl && S.dl.phase === 'run');
@@ -844,6 +848,60 @@ function openDrawer(open) {
   $('#scrim').hidden = !open;
 }
 $('#btnSettings').addEventListener('click', () => { openDrawer(true); api.send('icloudState'); });
+$('#btnICloud').addEventListener('click', () => api.send('openICloud'));
+
+// ---------------- gestionar (borrar y favoritas, en iCloud) ----------------
+// Con Fotos de iCloud, el iPhone e iCloud son la misma fototeca: se borra o se marca en iCloud y llega al iPhone.
+const canManage = (it) => it.src !== 'c';
+let pendingDel = null;   // { lbId } si se borró desde el visor
+function ask(title, text, yes) {
+  return new Promise((res) => {
+    $('#askTitle').textContent = title; $('#askText').textContent = text; $('#askYes').textContent = yes;
+    $('#ask').hidden = false; $('#askYes').focus();
+    const done = (v) => { $('#ask').hidden = true; $('#askYes').onclick = $('#askNo').onclick = null; document.removeEventListener('keydown', key, true); res(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } else if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); done(true); } };
+    document.addEventListener('keydown', key, true);
+    $('#askYes').onclick = () => done(true); $('#askNo').onclick = () => done(false);
+  });
+}
+async function deleteItems(list, fromLb) {
+  list = list.filter(canManage);
+  if (!list.length) return;
+  const n = list.length, one = n === 1;
+  const ok = await ask(one ? '¿Borrar esta foto?' : `¿Borrar ${nf.format(n)} fotos?`,
+    `${one ? 'Irá' : 'Irán'} a «Eliminado recientemente» de iCloud y ${one ? 'desaparecerá' : 'desaparecerán'} del iPhone y de tus otros dispositivos. Podrás ${one ? 'recuperarla' : 'recuperarlas'} durante 30 días: aquí con «Deshacer» o en la app Fotos.`,
+    one ? 'Borrar' : `Borrar ${nf.format(n)}`);
+  if (!ok) return;
+  pendingDel = fromLb ? { lbId: list[0].id, idx: LB.idx } : null;
+  toast(one ? 'Borrando…' : `Borrando ${nf.format(n)}…`);
+  api.send('manage', { action: 'delete', ids: list.map((i) => i.id) });
+}
+function favItems(list) {
+  list = list.filter(canManage);
+  if (!list.length) return;
+  const on = !list.every((i) => i.fv);
+  for (const it of list) it.fv = on;   // al instante; si falla, se corrige con la respuesta
+  render(); if (!lb.hidden) openLbMeta();
+  api.send('manage', { action: on ? 'fav' : 'unfav', ids: list.map((i) => i.id) });
+}
+function selectedItems() { return S.view.filter((i) => S.sel.has(i.id)); }
+$('#btnDel').addEventListener('click', () => deleteItems(selectedItems(), false));
+$('#btnFav').addEventListener('click', () => favItems(selectedItems()));
+$('#lbDel').addEventListener('click', () => { const it = S.view[LB.idx]; if (it) deleteItems([it], true); });
+$('#lbFav').addEventListener('click', () => { const it = S.view[LB.idx]; if (it) favItems([it]); });
+function managed(m) {
+  const n = m.ok || 0;
+  if (m.action === 'delete') {
+    if (n) toast(`${n === 1 ? 'Borrada' : nf.format(n) + ' borradas'}: en «Eliminado recientemente» de iCloud.`, 'ok', [['Deshacer', () => api.send('manage', { action: 'undelete', ids: [] })]]);
+    if (pendingDel && !lb.hidden && n) setTimeout(() => { const i = Math.min(pendingDel.idx, S.view.length - 1); pendingDel = null; i >= 0 ? openLb(i) : closeLb(); }, 250);
+  } else if (m.action === 'undelete') {
+    if (n) toast(`${n === 1 ? 'Recuperada' : nf.format(n) + ' recuperadas'}.`, 'ok');
+  } else if (m.action === 'fav' || m.action === 'unfav') {
+    if (!n || m.failed) api.send('rescan', {});   // vuelve al estado real
+  }
+  if (m.error) toast(m.error + (m.missing ? ` (${nf.format(m.missing)} sin iCloud)` : ''), 'err');
+  else if (m.missing) toast(`${nf.format(m.missing)} ${m.missing === 1 ? 'no está' : 'no están'} aún en iCloud: no se ${m.missing === 1 ? 'ha' : 'han'} tocado.`, 'err');
+}
 
 // ---------------- cuenta de iCloud ----------------
 let logoutArmed = 0;
@@ -935,15 +993,7 @@ function openLb(i) {
   LB.idx = i; LB.ready = null;
   const it = S.view[i];
   lb.hidden = false;
-  $('#lbTitle').innerHTML = (it.fv ? `<span class="lb-fav" title="Favorita en el iPhone">${icon('i-heart')}</span>` : '') + esc(it.n);
-  $('#lbHeart').hidden = !it.fv;
-  const bits = [cap(fmtFull.format(new Date(it.t))), bytes(itemBytes(it))];
-  if (it.fv) bits.push('Favorita');
-  if (it.lv) bits.push('Live Photo');
-  if (it.ed) bits.push('Editada');
-  if (it.dl) bits.push('Ya está en el PC');
-  if (isIc(it)) bits.push('En iCloud');
-  $('#lbMeta').textContent = bits.join(' · ');
+  openLbMeta();
   $('#lbDl').hidden = !canDl(it);
   $('#lbIc').hidden = true;
   lbVid.pause(); lbVid.removeAttribute('src'); lbVid.hidden = true;
@@ -964,6 +1014,22 @@ function setLbLoad(pct, text) {
   l.classList.toggle('indet', pct < 0);
   $('#lbArc').style.strokeDashoffset = pct < 0 ? '' : String(100.5 * (1 - pct));
   if (text) $('#lbLoadText').textContent = text;
+}
+function openLbMeta() {
+  const it = S.view[LB.idx]; if (!it) return;
+  $('#lbTitle').innerHTML = (it.fv ? `<span class="lb-fav" title="Favorita">${icon('i-heart')}</span>` : '') + esc(it.n);
+  const bits = [cap(fmtFull.format(new Date(it.t))), bytes(itemBytes(it))];
+  if (it.fv) bits.push('Favorita');
+  if (it.lv) bits.push('Live Photo');
+  if (it.ed) bits.push('Editada');
+  if (it.dl) bits.push(isMac() ? 'Ya está en el Mac' : 'Ya está en el PC');
+  if (isIc(it)) bits.push('En iCloud');
+  $('#lbMeta').textContent = bits.join(' · ');
+  const f = $('#lbFav');
+  f.hidden = $('#lbDel').hidden = !canManage(it);
+  f.classList.toggle('fav-pill', !!it.fv);
+  f.querySelector('use').setAttribute('href', it.fv ? '#i-heart' : '#i-heart-o');
+  f.querySelector('span').textContent = it.fv ? 'Favorita' : 'Marcar favorita';
 }
 function syncLbSel() {
   const it = S.view[LB.idx]; if (!it) return;
@@ -1002,11 +1068,13 @@ document.addEventListener('keydown', (e) => {
     else if (e.key === 'ArrowLeft') openLb(LB.idx - 1);
     else if (e.key === 'ArrowRight') openLb(LB.idx + 1);
     else if (e.key === ' ') { e.preventDefault(); $('#lbSel').click(); }
+    else if (e.key === 'Delete') $('#lbDel').click();
     return;
   }
   if ($('#drawer').classList.contains('open')) { if (e.key === 'Escape') openDrawer(false); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
   else if (e.key === 'Escape') selectNone();
+  else if (e.key === 'Delete' && S.sel.size && hasLib()) deleteItems(selectedItems(), false);
   else if (e.key === 'Enter' && !$('#btnDownload').disabled) startDownload(selectionIds());
   else if (e.key === ' ') {
     e.preventDefault();
@@ -1031,6 +1099,7 @@ api.on((m) => {
   switch (m.type) {
     case 'update': showUpdate(m); break;
     case 'icloudAcct': showAcct(m); break;
+    case 'managed': managed(m); break;
     case 'init':
       Object.assign(S.settings, m.settings || {});
       applyPlatform(m.platform);

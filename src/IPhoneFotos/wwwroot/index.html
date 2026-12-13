@@ -19,6 +19,8 @@
   <symbol id="i-video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></g></symbol>
   <symbol id="i-heart-o" viewBox="0 0 24 24"><path d="M12 19.6l-1-.9C6.7 14.9 4 12.4 4 9.4 4 7 5.9 5.1 8.3 5.1c1.4 0 2.8.7 3.7 1.8.9-1.1 2.3-1.8 3.7-1.8C18.1 5.1 20 7 20 9.4c0 3-2.7 5.5-7 9.3l-1 .9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
   <symbol id="i-shot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6"/><path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3M21 7V4.5A1.5 1.5 0 0 0 19.5 3M3 17v2.5A1.5 1.5 0 0 0 4.5 21M21 17v2.5a1.5 1.5 0 0 1-1.5 1.5"/></g></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M9 3.5h6M4.5 6.5h15M6.5 6.5l.8 12.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8l.8-12.2M10 10.5v6M14 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-heart-o" viewBox="0 0 24 24"><path d="M12 19.6l-.9-.8C6.9 15 4.3 12.5 4.3 9.4c0-2.3 1.8-4.1 4.1-4.1 1.4 0 2.8.7 3.6 1.8.8-1.1 2.2-1.8 3.6-1.8 2.3 0 4.1 1.8 4.1 4.1 0 3.1-2.6 5.6-6.8 9.4l-.9.8z" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3l-1.2-1.1C6.4 15.3 3.5 12.6 3.5 9.3 3.5 6.6 5.6 4.5 8.3 4.5c1.5 0 3 .7 3.7 1.9.8-1.2 2.2-1.9 3.7-1.9 2.7 0 4.8 2.1 4.8 4.8 0 3.3-2.9 6-7.3 9.9L12 20.3z" fill="currentColor"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.2 18.5h10.3a4 4 0 0 0 .6-7.96A5.6 5.6 0 0 0 7.4 9.3a4.6 4.6 0 0 0-.2 9.2z" fill="currentColor"/></symbol>
   <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="9.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="1.4 2.3"/></symbol>
@@ -77,6 +79,7 @@
 
   <div class="side-foot">
     <button class="nav-item upd-item" id="btnUpdate" hidden title="Cierra la app, pone la versión nueva y la vuelve a abrir"><svg><use href="#i-down"/></svg><span id="updLabel">Actualizar</span></button>
+    <button class="nav-item" id="btnICloud" title="Fotos de iCloud con tu cuenta: ver, borrar, editar o descargar"><svg><use href="#i-cloud"/></svg><span>iCloud</span></button>
     <button class="nav-item" id="btnSettings" title="Ajustes"><svg><use href="#i-gear"/></svg><span>Ajustes</span></button>
   </div>
 </aside>
@@ -121,6 +124,8 @@
         <div class="sel-actions" id="selActions">
           <button class="link" id="btnAll">Seleccionar todo</button>
           <button class="link" id="btnNone">Quitar selección</button>
+          <button class="link" id="btnFav" hidden title="Marca o quita el corazón en Fotos de iCloud (llega al iPhone)">Favoritas</button>
+          <button class="link danger-link" id="btnDel" hidden title="Las manda a «Eliminado recientemente» de iCloud (Supr)">Borrar</button>
         </div>
       </div>
       <button class="dest" id="btnDest" title="Cambiar carpeta de destino">
@@ -181,7 +186,7 @@
         <button class="ghost small" id="icLogin" hidden>Iniciar sesión</button>
         <button class="ghost small" id="icLogout" hidden>Cerrar sesión</button>
       </div>
-      <p class="muted small acct-note">Para bajar las fotos que solo están en iCloud. Se inicia en la página de Apple: la app no ve tu contraseña y solo lee, nunca cambia nada en iCloud.</p>
+      <p class="muted small acct-note">Para bajar las fotos que solo están en iCloud. Se inicia en la página de Apple: la app no ve tu contraseña. Solo cambia algo en iCloud cuando tú borras o marcas una favorita.</p>
     </section>
     <section class="win-only">
       <h3>Carpeta de iCloud para Windows (opcional)</h3>
@@ -240,15 +245,25 @@
   <button class="lb-nav prev" id="lbPrev" title="Anterior (←)"><svg><use href="#i-left"/></svg></button>
   <button class="lb-nav next" id="lbNext" title="Siguiente (→)"><svg><use href="#i-right"/></svg></button>
   <div class="lb-bottom">
-    <span class="pill fav-pill" id="lbHeart" hidden title="Marcada con el corazón en la app Fotos del iPhone"><svg><use href="#i-heart"/></svg><span>Favorita</span></span>
+    <button class="pill" id="lbFav" title="Marca o quita el corazón en Fotos de iCloud (llega al iPhone)"><svg><use href="#i-heart-o"/></svg><span>Favorita</span></button>
     <button class="pill" id="lbSel"><svg><use href="#i-check"/></svg><span>Seleccionar</span></button>
     <button class="pill" id="lbIc" hidden title="Está solo en iCloud: abre iCloud dentro de la app para bajar el original"><svg><use href="#i-cloud"/></svg><span>Ver original en iCloud</span></button>
     <button class="pill" id="lbDl"><svg><use href="#i-down"/></svg><span>Descargar solo esta</span></button>
+    <button class="pill lb-del" id="lbDel" title="La manda a «Eliminado recientemente» de iCloud (Supr)"><svg><use href="#i-trash"/></svg><span>Borrar</span></button>
     <button class="pill" id="lbOpen"><svg><use href="#i-open"/></svg><span>Abrir con Windows</span></button>
   </div>
 </div>
 
 <div class="toasts" id="toasts"></div>
+
+<div class="ask" id="ask" hidden role="dialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="ask-box">
+    <div class="ask-ico"><svg><use href="#i-trash"/></svg></div>
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="ask-btns"><button class="ghost" id="askNo">Cancelar</button><button class="danger" id="askYes">Borrar</button></div>
+  </div>
+</div>
 
 <script src="mock.js"></script>
 <script src="app.js"></script>

@@ -9,19 +9,106 @@ namespace IPhoneFotos;
 /// </summary>
 public sealed partial class DeviceService
 {
-    const string LibFile = "library-ic.json", LibStampFile = "library-ic.stamp";
+    const string LibFile = "library-ic.json", LibStampFile = "library-ic.stamp", LocalFile = "library-local.json", DeletedFile = "deleted.json";
+
+    /// <summary>Lo que se sabe de las fotos de /DCIM por la fototeca: su id de iCloud y si están en la papelera.</summary>
+    sealed class LocalInfo
+    {
+        public Dictionary<string, string> Guids { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> Trashed { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+    LocalInfo localInfo = new();
+    /// <summary>Borradas desde la app (id de iCloud → hora): no se enseñan aunque el iPhone aún no se haya enterado.</summary>
+    Dictionary<string, long> deletedGuids = new();
+
+    string Key(MediaItem it) => it.Folder + "/" + it.Name;
+
+    /// <summary>Id de iCloud de una foto de la lista (la del iPhone se busca por su archivo de /DCIM).</summary>
+    string? GuidFor(MediaItem it)
+    {
+        if (it.CloudGuid != null) return it.CloudGuid;
+        if (it.Src != null) return null;
+        if (localInfo.Guids.TryGetValue(Key(it), out var g)) return g;
+        if (it.OrigId != null && items.TryGetValue(it.OrigId, out var o) && localInfo.Guids.TryGetValue(Key(o), out g)) return g;
+        return null;
+    }
+
+    /// <summary>No se enseña: está en «Eliminado recientemente» o se borró desde la app.</summary>
+    bool Gone(MediaItem it)
+    {
+        if (it.Src == null && (localInfo.Trashed.Contains(Key(it))
+            || (it.OrigId != null && items.TryGetValue(it.OrigId, out var o) && localInfo.Trashed.Contains(Key(o))))) return true;
+        return deletedGuids.Count > 0 && GuidFor(it) is string g && deletedGuids.ContainsKey(g);
+    }
+
+    void SaveDeleted()
+    {
+        if (serial == "") return;
+        try { Store.WriteAtomic(Path.Combine(Store.DeviceDir(serial), DeletedFile), System.Text.Json.JsonSerializer.Serialize(deletedGuids, Store.Json)); } catch { }
+    }
+
+    /// <summary>Para gestionar fotos en iCloud: id de la lista → id de iCloud (las que no tienen no salen).</summary>
+    public Task<Dictionary<string, string>> CloudIdsAsync(List<string> ids)
+    {
+        var tcs = new TaskCompletionSource<Dictionary<string, string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Do(() =>
+        {
+            var map = new Dictionary<string, string>();
+            foreach (var id in ids) if (items.TryGetValue(id, out var it) && GuidFor(it) is string g) map[id] = g;
+            tcs.TrySetResult(map);
+        });
+        return tcs.Task;
+    }
+
+    /// <summary>Borradas en iCloud: fuera de la lista ya (el iPhone tardará un poco en enterarse).</summary>
+    public void MarkDeleted(IEnumerable<string> guids) => Do(() =>
+    {
+        var set = guids.ToHashSet();
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        foreach (var g in set) deletedGuids[g] = now;
+        var ids = items.Values.Where(i => GuidFor(i) is string g && set.Contains(g)).Select(i => i.Id).ToList();
+        if (ids.Count > 0) post(new { type = "remove", ids });
+        SaveDeleted();
+    });
+
+    /// <summary>Deshacer un borrado: vuelven a la lista.</summary>
+    public void Undelete(IEnumerable<string> guids) => Do(() =>
+    {
+        var set = guids.ToHashSet();
+        foreach (var g in set) deletedGuids.Remove(g);
+        // Si el iPhone ya las había mandado a la papelera, se enseñan otra vez (la próxima lectura lo confirmará).
+        foreach (var kv in localInfo.Guids.Where(kv => set.Contains(kv.Value)).ToList()) localInfo.Trashed.Remove(kv.Key);
+        var back = items.Values.Where(i => !i.Companion && GuidFor(i) is string g && set.Contains(g) && !Gone(i)).ToList();
+        if (back.Count > 0) SendItems(back);
+        SaveDeleted();
+        RefreshLibrary();
+    });
+
+    /// <summary>Favorita cambiada en iCloud: se refleja ya en la lista.</summary>
+    public void SetFav(IEnumerable<string> guids, bool fav) => Do(() =>
+    {
+        var set = guids.ToHashSet();
+        var list = items.Values.Where(i => !i.Companion && GuidFor(i) is string g && set.Contains(g)).ToList();
+        foreach (var it in list) it.Fav = fav;
+        if (list.Count > 0) SendItems(list);
+    });
     string libStamp = "";
     long lastLibCheck;
     int libBusy;
     bool libLoaded;
     List<PhoneLibrary.Asset>? libAssets;
 
-    void ResetLibrary() { libStamp = ""; lastLibCheck = 0; libLoaded = false; libAssets = null; }
+    /// <summary>Tras usar iCloud (borrar o cambiar fotos): vuelve a mirar la fototeca del iPhone en unos segundos.</summary>
+    public void RefreshLibrary() => Do(() => { if (libLoaded) lastLibCheck = Environment.TickCount64 - 600000 + 20000; });
+
+    void ResetLibrary() { libStamp = ""; lastLibCheck = 0; libLoaded = false; libAssets = null; localInfo = new(); deletedGuids = new(); }
 
     /// <summary>Al conectar: lo que se vio la última vez, para que salga ya.</summary>
     void LoadCachedLibrary(string dir)
     {
         foreach (var id in items.Values.Where(i => i.Src == "ic").Select(i => i.Id).ToList()) items.Remove(id);
+        localInfo = Store.ReadJson<LocalInfo>(Path.Combine(dir, LocalFile)) ?? new();
+        deletedGuids = Store.ReadJson<Dictionary<string, long>>(Path.Combine(dir, DeletedFile)) ?? new();
         var cached = Store.ReadJson<List<MediaItem>>(Path.Combine(dir, LibFile));
         if (cached == null) return;
         foreach (var it in cached) items[it.Id] = it;
@@ -38,7 +125,8 @@ public sealed partial class DeviceService
         var dev = afcDev;
         var known = libStamp;
         // Caché de una versión anterior (sin el identificador de iCloud): se relee.
-        bool cacheComplete = items.Values.Any(i => i.Src == "ic") && items.Values.All(i => i.Src != "ic" || i.CloudGuid != null);
+        bool cacheComplete = items.Values.Any(i => i.Src == "ic") && items.Values.All(i => i.Src != "ic" || i.CloudGuid != null)
+            && File.Exists(Path.Combine(Store.DeviceDir(serial), LocalFile));
         bool needNames = !libLoaded;
         libBusy = 1;
         Task.Run(() =>
@@ -92,9 +180,28 @@ public sealed partial class DeviceService
         var local = new HashSet<string>(items.Values.Where(i => i.Src == null).Select(i => i.Folder + "/" + i.Name), StringComparer.OrdinalIgnoreCase);
         var now = new Dictionary<string, MediaItem>();
         var changed = new List<MediaItem>();
+        // Fotos de /DCIM: su id de iCloud (para borrar o marcar favorita) y si están en la papelera.
+        var info = new LocalInfo();
+        var present = new HashSet<string>();
         foreach (var x in libAssets)
         {
-            if (local.Contains(x.Key)) continue;
+            if (x.CloudGuid != null && !x.Trashed) present.Add(x.CloudGuid);
+            if (x.Trashed) { info.Trashed.Add(x.Key); continue; }
+            if (x.CloudGuid != null) info.Guids[x.Key] = x.CloudGuid;
+        }
+        var wasGone = items.Values.Where(i => i.Src == null && !i.Companion && Gone(i)).Select(i => i.Id).ToHashSet();
+        localInfo = info;
+        // Las borradas desde la app que el iPhone ya mandó a la papelera (o quitó) ya no hace falta recordarlas.
+        foreach (var g in deletedGuids.Keys.Where(g => !present.Contains(g)).ToList()) deletedGuids.Remove(g);
+        SaveDeleted();
+        var nowGone = items.Values.Where(i => i.Src == null && !i.Companion && Gone(i)).Select(i => i.Id).ToList();
+        if (nowGone.Count > 0) post(new { type = "remove", ids = nowGone });
+        var back = items.Values.Where(i => i.Src == null && !i.Companion && wasGone.Contains(i.Id) && !Gone(i)).ToList();
+        if (back.Count > 0) SendItems(back);
+        foreach (var x in libAssets)
+        {
+            if (x.Trashed || local.Contains(x.Key)) continue;
+            if (x.CloudGuid != null && deletedGuids.ContainsKey(x.CloudGuid)) continue;
             string id = Store.Hash($"{serial}|ic|{x.Uuid}");
             (string? name, long size) o = default;
             libOrig?.TryGetValue(x.Pk, out o);
@@ -123,6 +230,7 @@ public sealed partial class DeviceService
         {
             var dir = Store.DeviceDir(serial);
             Store.WriteAtomic(Path.Combine(dir, LibFile), System.Text.Json.JsonSerializer.Serialize(now.Values.OrderByDescending(i => i.T).ToList(), Store.Json));
+            Store.WriteAtomic(Path.Combine(dir, LocalFile), System.Text.Json.JsonSerializer.Serialize(localInfo, Store.Json));
             Store.WriteAtomic(Path.Combine(dir, LibStampFile), libStamp);
         }
         catch (Exception ex) { Store.Log("fototeca: no se pudo guardar la caché: " + ex.Message); }
