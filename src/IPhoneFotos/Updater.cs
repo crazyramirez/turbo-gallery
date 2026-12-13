@@ -248,12 +248,13 @@ public sealed class Updater
         return pr.ExitCode;
     }
 
-    /// <summary>Mac: descomprime la .app nueva, la pone en el sitio de la actual (que pasa a .old) y la abre.</summary>
+    /// <summary>Mac: descomprime la .app nueva, la pone en el sitio de la actual (que pasa a .old) y la abre.
+    /// Si la nueva trae otro nombre (iPhone Fotos.app → Turbo Gallery.app) se queda con el nuevo, en la misma carpeta.</summary>
     static bool InstallMac(PendingInfo p, string exe, string[] args)
     {
         var bundle = MacBundle(exe);
         if (bundle == null) return false;
-        string work = Path.Combine(Dir, "new"), old = bundle + ".old";
+        string work = Path.Combine(Dir, "new");
         try
         {
             if (Directory.Exists(work)) Directory.Delete(work, true);
@@ -261,11 +262,15 @@ public sealed class Updater
             if (Run("/usr/bin/ditto", "-x", "-k", p.Path, work) != 0) throw new Exception("no se pudo descomprimir");
             var app = Directory.GetDirectories(work, "*.app").FirstOrDefault() ?? throw new Exception("el zip no trae la app");
             Run("/usr/bin/xattr", "-dr", "com.apple.quarantine", app);
+            var target = Path.Combine(Path.GetDirectoryName(bundle)!, Path.GetFileName(app));
+            if (target != bundle && Directory.Exists(target)) target = bundle;   // ya hay otra con ese nombre: no se toca
+            var old = target + ".old";   // AfterUpdate la busca junto a la app nueva
             if (Directory.Exists(old)) Directory.Delete(old, true);
             Directory.Move(bundle, old);   // macOS deja mover la app en marcha
-            try { Directory.Move(app, bundle); }
+            try { Directory.Move(app, target); }
             catch { Directory.Move(old, bundle); throw; }
-            var open = new List<string> { "-n", bundle, "--args" };
+            if (target != bundle) Store.Log($"actualización: la app pasa a llamarse {Path.GetFileName(target)}");
+            var open = new List<string> { "-n", target, "--args" };
             open.AddRange(args);
             open.Add("--updated");
             open.Add(Environment.ProcessId.ToString());

@@ -31,7 +31,7 @@
 
 ## Español
 
-**Turbo Gallery (for iOS)** es una app de Windows y Mac para sacar las fotos y vídeos del iPhone (y de iCloud) por cable USB y gestionarlas: rápida, sencilla y sin instalar nada más. Antes se llamaba *iPhone Fotos*.
+**Turbo Gallery (for iOS)** es una app de Windows y Mac para sacar las fotos y vídeos del iPhone (y de iCloud) por cable USB y gestionarlas: rápida, sencilla y sin instalar nada más. Antes se llamaba *iPhone Fotos*: si ya la tenías, se actualiza sola al nombre nuevo y conserva ajustes, sesión de iCloud y lo descargado.
 
 ### Descargar y usar
 
@@ -70,7 +70,7 @@ Todo ocurre en tu ordenador. La app no envía datos a ningún sitio. Solo se con
 
 ## English
 
-**Turbo Gallery (for iOS)** is a Windows and Mac app to copy photos and videos from your iPhone (and iCloud) over USB and manage them: fast, simple, nothing else to install. (The interface is in Spanish.) It used to be called *iPhone Fotos*.
+**Turbo Gallery (for iOS)** is a Windows and Mac app to copy photos and videos from your iPhone (and iCloud) over USB and manage them: fast, simple, nothing else to install. (The interface is in Spanish.) It used to be called *iPhone Fotos*: if you already had it, it updates itself to the new name and keeps your settings, iCloud session and download history.
 
 ### Download and use
 
