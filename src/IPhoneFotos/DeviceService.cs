@@ -188,6 +188,9 @@ public sealed partial class DeviceService : IDisposable
         SendProgress(true);
     });
 
+    /// <summary>¿Hay una descarga en marcha? (no se actualiza la app en mitad de una).</summary>
+    public bool Busy => job != null;
+
     public void CancelDownload() { var j = job; if (j != null) j.Cancel = true; wake.Set(); }
 
     public void RequestPreview(string? id) => Do(() => { previewReq = id; previewSeq++; });

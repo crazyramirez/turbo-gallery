@@ -268,6 +268,7 @@ function syncControls() {
   $('#setICloud').checked = s.icloud !== false;
   $('#setAuto').checked = s.autoStart !== false;
   $('#setOpenDone').checked = !!s.openWhenDone;
+  $('#setUpdate').checked = s.autoUpdate !== false;
 }
 
 let saveT = 0;
@@ -300,6 +301,8 @@ function layout() {
   }
   L = { rows, height: y + 30, cols, size };
   canvas.style.height = L.height + 'px';
+  // El corazón de favorita crece y mengua con la miniatura.
+  canvas.style.setProperty('--fav', Math.round(Math.min(48, Math.max(18, size * 0.14))) + 'px');
 }
 
 function firstRow(y) {
@@ -621,7 +624,7 @@ function updateBar() {
   const total = S.view.length;
   let tb = 0, td = 0, tc = 0;
   for (const it of S.view) { if (canDl(it)) { td++; if (!S.sel.size) tb += itemBytes(it); } else tc++; }
-  const icNote = (k) => k ? ` <span class="muted">· ${nf.format(k)} solo en iCloud</span>` : '';
+  const icNote = (k) => k ? ` <span class="muted">· ${nf.format(k)} solo en iCloud</span> <button class="link ic-go" title="Abre iCloud dentro de la app para bajar los originales">Bajar desde iCloud</button>` : '';
   const sc = $('#selCount');
   if (!connected) sc.innerHTML = '<span class="muted">Conecta tu iPhone para empezar</span>';
   else if (S.sel.size) sc.innerHTML = `<b>${nf.format(n)}</b> ${n === 1 ? 'seleccionada' : 'seleccionadas'} <span class="muted">· ${bytes(b)}</span>` + icNote(nc);
@@ -801,7 +804,10 @@ function updateScan() {
   if (sc.folders) { bar.classList.remove('indet'); bar.style.width = (Math.max(0.04, sc.folder / sc.folders) * 100) + '%'; } else bar.classList.add('indet');
 }
 $('#btnRescan').addEventListener('click', () => api.send('rescan'));
-$('#btnICloud').addEventListener('click', () => api.send('openICloud'));
+// Los originales de lo que está solo en iCloud se bajan desde la vista iCloud (icloud.com dentro de la app).
+const openICloud = () => api.send('openICloud');
+$('#lbIc').addEventListener('click', () => { closeLb(); openICloud(); });
+$('#selCount').addEventListener('click', (e) => { if (e.target.closest('.ic-go')) openICloud(); });
 $('#tipOk').addEventListener('click', () => { S.settings.tipDismissed = true; save(); updateHeader(); });
 
 // ---------------- ajustes ----------------
@@ -833,6 +839,34 @@ function updateCloudUi() {
 $('#setLive').addEventListener('change', (e) => { S.settings.live = e.target.checked; save(); schedule('filter'); });
 $('#setAuto').addEventListener('change', (e) => { S.settings.autoStart = e.target.checked; save(); toast(e.target.checked ? 'Se abrirá sola cuando conectes el iPhone.' : 'Ya no se abrirá sola al conectar el iPhone.'); });
 $('#setOpenDone').addEventListener('change', (e) => { S.settings.openWhenDone = e.target.checked; save(); });
+$('#setUpdate').addEventListener('change', (e) => { S.settings.autoUpdate = e.target.checked; save(); if (e.target.checked) api.send('checkUpdate'); });
+$('#btnCheckUpd').addEventListener('click', () => api.send('checkUpdate'));
+const installUpdate = () => api.send('installUpdate');
+$('#btnInstallUpd').addEventListener('click', installUpdate);
+$('#btnUpdate').addEventListener('click', installUpdate);
+
+// ---------------- actualizaciones (releases de GitHub) ----------------
+let updToastFor = '';
+function showUpdate(m) {
+  const info = $('#updInfo'), cur = m.current ? `Versión ${m.current}` : '';
+  const ready = m.state === 'ready';
+  $('#btnInstallUpd').hidden = !ready;
+  $('#btnCheckUpd').hidden = ready || m.state === 'checking' || m.state === 'downloading';
+  $('#btnUpdate').hidden = !ready;
+  $('#updLabel').textContent = ready ? `Actualizar a ${m.version}` : 'Actualizar';
+  info.textContent = {
+    checking: `${cur} · buscando…`,
+    none: `${cur} · es la última`,
+    downloading: `${cur} · bajando la ${m.version}… ${m.pct || 0} %`,
+    ready: `${cur} · la ${m.version} está lista`,
+    error: `${cur} · ${m.error || 'no se pudo comprobar'}`,
+  }[m.state] || cur;
+  if (m.busy) toast('Hay una descarga en marcha: la app se actualizará cuando termine o al volver a abrirla.');
+  if (ready && updToastFor !== m.version) {
+    updToastFor = m.version;
+    toast(`Nueva versión ${m.version} lista.`, 'ok', [['Reiniciar y actualizar', installUpdate]]);
+  }
+}
 
 // ---------------- visor ----------------
 const LB = { idx: -1, ready: null };
@@ -852,6 +886,7 @@ function openLb(i) {
   if (isIc(it)) bits.push('Solo en iCloud · vista reducida');
   $('#lbMeta').textContent = bits.join(' · ');
   $('#lbDl').hidden = isIc(it);
+  $('#lbIc').hidden = !isIc(it);
   lbVid.pause(); lbVid.removeAttribute('src'); lbVid.hidden = true;
   lbImg.hidden = true; lbImg.removeAttribute('src');
   if (S.thumbs.has(it.id) || S.hq.has(it.id)) { lbThumb.src = thumbSrc(it.id); lbThumb.hidden = false; lbRot(it); } else lbThumb.hidden = true;
@@ -935,6 +970,7 @@ function toast(text, kind = '', actions = []) {
 // ---------------- mensajes del backend ----------------
 api.on((m) => {
   switch (m.type) {
+    case 'update': showUpdate(m); break;
     case 'init':
       Object.assign(S.settings, m.settings || {});
       $('#version').textContent = `iPhone Fotos · versión ${m.version || ''}`;

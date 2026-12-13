@@ -58,6 +58,9 @@ public static class Store
         ["icloudDir"] = "",         // "" = buscarla sola
     };
 
+    /// <summary>¿Actualizar sola? (ajuste «autoUpdate», por defecto sí).</summary>
+    public static bool LoadUpdateSetting() { try { return (bool?)LoadSettings()["autoUpdate"] ?? true; } catch { return true; } }
+
     public static JsonObject LoadSettings()
     {
         var s = DefaultSettings();

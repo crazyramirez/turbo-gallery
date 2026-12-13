@@ -589,15 +589,15 @@ kbd {
 }
 
 /* Favorita (corazón de la app Fotos): blanco con reborde oscuro, sombra y halo para verse sobre cualquier foto */
-.b-fav { position: absolute; z-index: 2; left: 6px; bottom: 6px; width: 30px; height: 30px; display: none; color: #fff; pointer-events: none; }
-.b-fav::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; background: radial-gradient(circle, rgba(0,0,0,.55) 0%, rgba(0,0,0,.28) 40%, transparent 70%); }
+.b-fav { --f: var(--fav, 30px); position: absolute; z-index: 2; left: 6px; bottom: 6px; width: var(--f); height: var(--f); display: none; color: #fff; pointer-events: none; }
+.b-fav::before { content: ""; position: absolute; inset: calc(var(--f) * -.47); border-radius: 50%; background: radial-gradient(circle, rgba(0,0,0,.55) 0%, rgba(0,0,0,.28) 40%, transparent 70%); }
 .b-fav svg {
-  position: relative; width: 30px; height: 30px; display: block;
+  position: relative; width: var(--f); height: var(--f); display: block;
   stroke: rgba(0,0,0,.75); stroke-width: 2.4px; paint-order: stroke; stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)) drop-shadow(0 0 8px rgba(0,0,0,.5));
 }
 .tile.fav .b-fav { display: block; animation: pop .25s var(--ease); }
-.tile.fav.video .b-vid { left: 42px; bottom: 11px; }
+.tile.fav.video .b-vid { left: calc(var(--fav, 30px) + 12px); bottom: calc(var(--fav, 30px) / 2 - 4px); }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* selector de apariencia */
@@ -627,3 +627,10 @@ kbd {
 /* el visor es siempre oscuro, también en modo claro */
 html[data-mode=light] .lb { --text: #f5f5f7; --text2: #d2d3d8; --muted: #9a9ca3; --dim: #66686f; --fg: 255,255,255; --panel2: rgba(255,255,255,.08); --line2: rgba(255,255,255,.12); color: var(--text); color-scheme: dark; }
 .side-switch + .side-switch { margin-top: 6px; }
+
+/* actualizaciones */
+.upd-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding: 0 2px; }
+.upd-box #updInfo { flex: 1; min-width: 0; }
+.upd-item { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); margin-bottom: 4px; }
+.upd-item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.upd-box .primary { height: 30px; padding: 0 14px; font-size: 13px; border-radius: 8px; }

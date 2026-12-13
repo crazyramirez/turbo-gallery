@@ -15,6 +15,7 @@ static class Program
             return;
         }
         if (args.Length == 2 && args[0] == "--afc-probe") { AfcProbe.Run(args[1]); return; }
+        args = Updater.AfterUpdate(args);
         bool tray = args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
         using var mutex = new Mutex(true, "iPhoneFotos.SingleInstance.v1", out bool first);
         if (!first)
@@ -25,6 +26,8 @@ static class Program
             return;
         }
         Store.Init();
+        // Una versión nueva ya bajada y comprobada: se pone antes de abrir nada.
+        if (Store.LoadUpdateSetting() && Updater.Install(args)) { mutex.ReleaseMutex(); return; }
         Store.Log($"inicio {(tray ? "(bandeja)" : "")} v{Application.ProductVersion}");
         ApplicationConfiguration.Initialize();
         Application.Run(new MainForm(startHidden: tray));

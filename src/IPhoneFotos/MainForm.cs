@@ -68,6 +68,7 @@ public sealed class MainForm : Form
         new Thread(() => { while (showEvent.WaitOne()) { if (IsDisposed) return; BeginInvoke(ShowMain); } }) { IsBackground = true }.Start();
 
         device = new DeviceService(PostFromDevice);
+        updater = new Updater(OnUpdate, () => (bool?)settings["autoUpdate"] ?? true);
         device.DeviceArrived += name => BeginInvoke(() =>
         {
             if (!AutoStart && !Visible) return;
@@ -328,6 +329,34 @@ public sealed class MainForm : Form
 
     void PostJson(object msg) => PostFromDevice(msg);
 
+    Updater updater = null!;
+    bool updateNoticed;
+
+    void OnUpdate(object msg)
+    {
+        PostJson(msg);
+        if (updater?.State != "ready" || updateNoticed) return;
+        updateNoticed = true;
+        try
+        {
+            BeginInvoke(() =>
+            {
+                // En la bandeja y sin descargas: se pone sola y sigue en la bandeja.
+                if (!Visible && !device.Busy && (bool?)settings["autoUpdate"] != false) { InstallUpdate(["--tray"]); return; }
+                if (!Visible) tray.ShowBalloonTip(4000, "iPhone Fotos", $"Versión {updater.Latest} lista: se pondrá al volver a abrir la app.", ToolTipIcon.Info);
+            });
+        }
+        catch { }
+    }
+
+    void InstallUpdate(string[] args)
+    {
+        if (device.Busy) { PostJson(new { type = "update", state = "ready", version = updater.Latest, current = Updater.Current.ToString(3), busy = true }); return; }
+        SaveBounds();
+        if (Updater.Install(args)) Quit();
+        else PostJson(new { type = "update", state = "error", version = updater.Latest, current = Updater.Current.ToString(3), error = "No se pudo reemplazar la app (¿está en una carpeta protegida?). Bájala de GitHub." });
+    }
+
     void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         try
@@ -341,6 +370,12 @@ public sealed class MainForm : Form
                     webReady = true;
                     PostJson(new { type = "init", settings, version = Application.ProductVersion });
                     device.Hello();
+                    updater.Send();
+                    break;
+                case "checkUpdate": _ = updater.Check(true); break;
+                case "installUpdate": InstallUpdate([]); break;
+                case "openReleases":
+                    Process.Start(new ProcessStartInfo("https://github.com/crazyramirez/iphone-fotos/releases/latest") { UseShellExecute = true });
                     break;
                 case "want":
                     device.SetWanted(Strings(m, "visible"), Strings(m, "ahead"), Strings(m, "hq"), Strings(m, "hqAhead"));
