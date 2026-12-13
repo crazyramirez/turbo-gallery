@@ -4,6 +4,25 @@
   <b><a href="#español">Español</a></b> · <b><a href="#english">English</a></b>
 </p>
 
+<p align="center"><img src="docs/screenshots/dark.jpg" alt="iPhone Fotos: biblioteca en modo oscuro / library in dark mode" width="100%"></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/light.jpg" alt="Modo claro / Light mode"><br><sub>Modo claro · Light mode</sub></td>
+    <td width="50%"><img src="docs/screenshots/favorites.jpg" alt="Favoritas / Favorites"><br><sub>Favoritas del iPhone · iPhone favorites</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/download.jpg" alt="Descarga / Download"><br><sub>Descarga con progreso · Download progress</sub></td>
+    <td><img src="docs/screenshots/settings.jpg" alt="Ajustes / Settings"><br><sub>Ajustes y apariencia · Settings and appearance</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/viewer.jpg" alt="Visor / Viewer"><br><sub>Visor a pantalla completa · Full-screen viewer</sub></td>
+    <td><img src="docs/screenshots/connect.jpg" alt="Conecta tu iPhone / Connect your iPhone"><br><sub>Primer uso · First run</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Fotos de ejemplo generadas por IA · Sample photos are AI-generated</sub></p>
+
 ---
 
 ## Español
@@ -25,6 +44,8 @@ La app se queda junto al reloj y **se abre sola al conectar el iPhone** (se pued
 - **Lectura directa del iPhone.** Con el servicio de Apple instalado y el iPhone en «Confiar», la app lee la carpeta de fotos directamente: la lista completa sale en segundos (unas 22.000 fotos en 50 s la primera vez y 0,3 s las siguientes). Si no, usa la vía de Windows.
 - **Miniaturas al instante.** Vienen hechas y giradas por el propio iPhone, varias a la vez, empezando por el centro de la pantalla y siguiendo hacia donde te mueves. Se guardan en caché.
 - **Rangos con contador:** 24 h, 48 h, 1 y 2 semanas, 1, 3, 6 y 12 meses, todo, fechas a medida y «Desde la última descarga». Filtros por fotos, vídeos y capturas, y **Solo las no descargadas**.
+- **Favoritas:** las fotos marcadas con el corazón en la app Fotos del iPhone llevan un corazón en la miniatura, y hay un filtro **Favoritas**.
+- **Modo claro, oscuro o automático** (sigue a Windows), elegible en Ajustes.
 - **Selección cómoda:** clic, Mayús+clic, arrastrando un recuadro, por día, Ctrl+A, Esc.
 - **Visor** a pantalla completa (doble clic o Espacio), con HEIC en alta calidad y vídeos.
 - **Descargas seguras:** progreso, velocidad y tiempo restante; nunca deja archivos a medias; fecha de los archivos = fecha de captura; reintentos.
@@ -59,6 +80,8 @@ The app lives in the system tray and **opens by itself when the iPhone is plugge
 - **Direct iPhone access.** With Apple's service installed and the iPhone trusted, the app reads the camera roll directly: the full list appears in seconds (about 22,000 photos in 50 s the first time, 0.3 s afterwards). Otherwise it falls back to Windows' own (WPD) access.
 - **Instant thumbnails.** Pre-rendered and correctly rotated by the iPhone itself, fetched in parallel, starting from the centre of the screen and following the scroll direction. Cached on disk.
 - **Ranges with counts:** 24 h, 48 h, 1 and 2 weeks, 1, 3, 6 and 12 months, all, custom dates and "since last download". Filters for photos, videos and screenshots, plus **only not yet downloaded**.
+- **Favorites:** photos hearted in the iPhone Photos app show a heart on the thumbnail, plus a **Favoritas** filter.
+- **Light, dark or automatic appearance** (follows Windows), set in Settings.
 - **Easy selection:** click, Shift+click, rubber-band drag, per day, Ctrl+A, Esc.
 - **Full-screen viewer** (double click or Space) with high-quality HEIC and video playback.
 - **Safe downloads:** progress, speed and time left; never leaves half-written files; file dates = capture dates; automatic retries.

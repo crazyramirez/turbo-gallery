@@ -8,6 +8,8 @@ window.MockBackend = {
     const emit = (m) => setTimeout(() => listeners.forEach((f) => f(JSON.parse(JSON.stringify(m)))), 0);
     const N = +(q.get('n') || 2400);
     const fast = q.get('fast') === '1';
+    // ?demo=N: fotos de ejemplo en demo/d00.jpg … (solo para capturas; no se incluyen en la app)
+    const demo = +(q.get('demo') || 0);
     const items = [];
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -29,12 +31,14 @@ window.MockBackend = {
       });
     }
     const thumbs = new Set();
-    const settings = { dest: 'C:\\Users\\Pruebas\\Pictures\\iPhone', layout: 'ym', naming: 'orig', live: true, heic: 'keep', tile: 150, range: '1m', type: 'all', hideDone: false, sort: 'desc', openWhenDone: false, autoStart: true, tipDismissed: false, customFrom: '', customTo: '' };
-    const status = { type: 'status', state: 'scanning', name: 'iPhone de Pruebas', model: 'iPhone 15 Pro', battery: 76, serial: 'x', lastSync: now - 9 * 864e5 };
+    const settings = { dest: 'C:\\Users\\Pruebas\\Pictures\\iPhone', layout: 'ym', naming: 'orig', live: true, heic: 'keep', tile: 150, range: '1m', type: 'all', hideDone: false, sort: 'desc', openWhenDone: false, autoStart: true, tipDismissed: !!demo, customFrom: '', customTo: '' };
+    if (demo) { settings.dest = 'C:\\Users\\Ana\\Pictures\\iPhone'; if (q.get('theme')) settings.theme = q.get('theme'); }
+    const status = { type: 'status', state: 'scanning', name: demo ? 'iPhone de Ana' : 'iPhone de Pruebas', model: 'iPhone 15 Pro', battery: 76, serial: 'x', lastSync: now - 9 * 864e5 };
     let dlTimer = 0, cancel = false, prevTimer = 0;
 
     const hue = (id) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
     function svgFor(id, big) {
+      if (demo) return `demo/d${String((+id.slice(1) * 11 + 5) % demo).padStart(2, '0')}.${big ? 'png' : 'jpg'}`;
       const h = hue(id), it = items.find((x) => x.id === id);
       const w = big ? 1600 : 200, hh = big ? 1200 : 200;
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hh}" viewBox="0 0 200 ${big ? 150 : 200}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},70%,62%)"/><stop offset="1" stop-color="hsl(${(h + 60) % 360},65%,32%)"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><circle cx="${140 + (h % 30)}" cy="55" r="18" fill="hsl(${(h + 180) % 360},90%,75%)" opacity=".9"/><path d="M0 ${big ? 150 : 200} L60 ${big ? 80 : 110} L100 ${big ? 120 : 160} L140 ${big ? 90 : 120} L200 ${big ? 150 : 200}Z" fill="rgba(0,0,0,.28)"/>${it && it.k === 'v' ? '<circle cx="100" cy="100" r="0" />' : ''}</svg>`;
@@ -42,7 +46,7 @@ window.MockBackend = {
     }
 
     function start() {
-      emit({ type: 'init', settings, version: '1.0.0 (simulación)' });
+      emit({ type: 'init', settings, version: demo ? '1.1.0' : '1.0.0 (simulación)' });
       const st = q.get('state');
       if (st === 'none') { emit({ type: 'status', state: 'none' }); return; }
       if (st === 'locked') { emit({ ...status, state: 'locked' }); return; }
@@ -130,7 +134,7 @@ window.MockBackend = {
           case 'cancel': cancel = true; break;
           case 'preview': preview(data.id); break;
           case 'saveSettings': Object.assign(settings, data.settings); break;
-          case 'pickFolder': settings.dest = 'D:\\Fotos\\iPhone'; emit({ type: 'init', settings, version: '1.0.0 (simulación)' }); break;
+          case 'pickFolder': settings.dest = 'D:\\Fotos\\iPhone'; emit({ type: 'init', settings, version: demo ? '1.1.0' : '1.0.0 (simulación)' }); break;
           case 'rescan': status.state = 'scanning'; emit(status); setTimeout(() => { emit({ type: 'scan', active: false, count: N }); emit({ ...status, state: 'ready' }); }, 800); break;
           default: console.log('[mock]', type, data);
         }
