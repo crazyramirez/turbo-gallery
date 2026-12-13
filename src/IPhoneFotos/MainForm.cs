@@ -14,6 +14,8 @@ public sealed class MainForm : Form
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string RunName = "iPhone Fotos";
     static readonly Color Bg = Color.FromArgb(0x0E, 0x0F, 0x12);
+    static readonly Color BgLight = Color.FromArgb(0xF5, 0xF5, 0xF8);
+    bool dark = true;
 
     readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg };
     readonly NotifyIcon tray;
@@ -30,7 +32,11 @@ public sealed class MainForm : Form
         allowShow = !startHidden;
         settings = Store.LoadSettings();
         Text = $"iPhone Fotos {Application.ProductVersion}";
-        BackColor = Bg;
+        // Tema al arrancar (sin destello): el elegido o, en automático, el de Windows.
+        var theme = (string?)settings["theme"] ?? "auto";
+        dark = theme == "dark" || (theme != "light" && !WindowsLight());
+        BackColor = dark ? Bg : BgLight;
+        web.DefaultBackgroundColor = BackColor;
         MinimumSize = new Size(940, 620);
         StartPosition = FormStartPosition.Manual;
         RestoreBounds_();
@@ -108,9 +114,25 @@ public sealed class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        int on = 1, color = Bg.R | Bg.G << 8 | Bg.B << 16;
-        DwmSetWindowAttribute(Handle, 20, ref on, 4);       // barra de título oscura
+        ApplyTitleBar();
+    }
+
+    void ApplyTitleBar()
+    {
+        var c = dark ? Bg : BgLight;
+        int on = dark ? 1 : 0, color = c.R | c.G << 8 | c.B << 16;
+        DwmSetWindowAttribute(Handle, 20, ref on, 4);       // barra de título oscura o clara
         DwmSetWindowAttribute(Handle, 35, ref color, 4);    // mismo color que la app (Windows 11)
+    }
+
+    static bool WindowsLight()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return k?.GetValue("AppsUseLightTheme") is int v && v == 1;
+        }
+        catch { return false; }
     }
 
     void ShowMain()
@@ -331,6 +353,18 @@ public sealed class MainForm : Form
                     device.RequestPreview(m.TryGetProperty("id", out var pid) && pid.ValueKind == JsonValueKind.String ? pid.GetString() : null);
                     break;
                 case "rescan": device.Rescan(); break;
+                case "theme":
+                    {
+                        bool d = m.TryGetProperty("dark", out var dv) && dv.GetBoolean();
+                        if (d != dark)
+                        {
+                            dark = d;
+                            BackColor = dark ? Bg : BgLight;
+                            web.DefaultBackgroundColor = BackColor;
+                            if (IsHandleCreated) ApplyTitleBar();
+                        }
+                    }
+                    break;
                 case "saveSettings":
                     if (JsonNode.Parse(m.GetProperty("settings").GetRawText()) is JsonObject ns)
                     {

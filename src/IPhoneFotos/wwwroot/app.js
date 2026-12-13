@@ -49,7 +49,7 @@ const dayKey = (t) => { const d = new Date(t); return d.getFullYear() * 10000 + 
 
 // ---------------- estado ----------------
 const S = {
-  settings: { tile: 150, range: '1m', type: 'all', hideDone: false, sort: 'desc', layout: 'ym', naming: 'orig', heic: 'keep', live: true, autoStart: true, openWhenDone: false, tipDismissed: false, customFrom: '', customTo: '', dest: '' },
+  settings: { tile: 150, range: '1m', type: 'all', hideDone: false, sort: 'desc', layout: 'ym', naming: 'orig', heic: 'keep', live: true, autoStart: true, openWhenDone: false, tipDismissed: false, theme: 'auto', customFrom: '', customTo: '', dest: '' },
   status: { state: '' },
   map: new Map(),
   all: [],
@@ -228,6 +228,17 @@ $('#tile').addEventListener('input', (e) => {
   S.settings.tile = +e.target.value; layout(); scroller.scrollTop = ratio * L.height; render(); save();
 });
 
+// ---------------- apariencia ----------------
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+let lastMode = '';
+function applyTheme() {
+  const t = S.settings.theme || 'auto';
+  const mode = t === 'auto' ? (darkMq.matches ? 'dark' : 'light') : t;
+  document.documentElement.dataset.mode = mode;
+  if (mode !== lastMode) { lastMode = mode; api.send('theme', { dark: mode === 'dark' }); }
+}
+darkMq.addEventListener('change', applyTheme);
+
 function syncControls() {
   const s = S.settings;
   for (const b of $('#types').children) b.classList.toggle('on', b.dataset.type === s.type);
@@ -240,10 +251,11 @@ function syncControls() {
   $('#destPath').textContent = s.dest || '';
   $('#btnDest').title = 'Cambiar carpeta de destino\n' + (s.dest || '');
   $('#setDest').textContent = s.dest || '';
-  for (const box of document.querySelectorAll('.choices')) {
+  for (const box of document.querySelectorAll('.choices, .theme-pick')) {
     const key = box.dataset.setting;
     for (const r of box.querySelectorAll('input')) r.checked = r.value === s[key];
   }
+  applyTheme();
   $('#setLive').checked = !!s.live;
   $('#setOrig').checked = !!s.origToo;
   $('#setICloud').checked = s.icloud !== false;
@@ -788,8 +800,8 @@ $('#drawerClose').addEventListener('click', () => openDrawer(false));
 $('#scrim').addEventListener('click', () => openDrawer(false));
 $('#setPick').addEventListener('click', () => api.send('pickFolder'));
 $('#setOpen').addEventListener('click', () => api.send('openFolder', { path: S.settings.dest }));
-for (const box of document.querySelectorAll('.choices')) {
-  box.addEventListener('change', (e) => { S.settings[box.dataset.setting] = e.target.value; save(); });
+for (const box of document.querySelectorAll('.choices, .theme-pick')) {
+  box.addEventListener('change', (e) => { S.settings[box.dataset.setting] = e.target.value; save(); if (box.dataset.setting === 'theme') applyTheme(); });
 }
 $('#setOrig').addEventListener('change', (e) => { S.settings.origToo = e.target.checked; save(); });
 $('#setICloud').addEventListener('change', (e) => { S.settings.icloud = e.target.checked; save(); });
