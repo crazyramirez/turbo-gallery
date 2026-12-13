@@ -9,8 +9,9 @@ namespace IPhoneFotos;
 /// <summary>Rutas, ajustes y ficheros persistentes de la app.</summary>
 public static class Store
 {
-    public static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iPhoneFotos");
+    public static readonly string Root = OperatingSystem.IsMacOS()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "iPhoneFotos")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "iPhoneFotos");
     public static readonly string Thumbs = Path.Combine(Root, "thumbs");
     public static readonly string Preview = Path.Combine(Root, "preview");
     public static readonly string Devices = Path.Combine(Root, "devices");

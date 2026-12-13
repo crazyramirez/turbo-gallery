@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    iPhone Fotos para macOS. Usa el mismo código que la versión de Windows (canal directo con el iPhone,
+    fototeca, descargas, actualizador e interfaz web) con una ventana nativa (Photino, WKWebView).
+    Se compila en GitHub Actions (.github/workflows/mac.yml) en una .app para Apple Silicon y otra para Intel.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>IPhoneFotos</RootNamespace>
+    <AssemblyName>iPhoneFotos</AssemblyName>
+    <Product>iPhone Fotos</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DefineConstants>$(DefineConstants);MAC</DefineConstants>
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+    <SelfContained>true</SelfContained>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <DebugType>embedded</DebugType>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\IPhoneFotos\Apple\*.cs" Link="Shared\Apple\%(Filename)%(Extension)" />
+    <Compile Include="..\IPhoneFotos\AfcThumbs.cs;..\IPhoneFotos\DeviceService*.cs;..\IPhoneFotos\Imaging.cs;..\IPhoneFotos\Models.cs;..\IPhoneFotos\Store.cs;..\IPhoneFotos\Updater.cs;..\IPhoneFotos\AfcProbe.cs" Link="Shared\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\IPhoneFotos\wwwroot\**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.2" />
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+  </ItemGroup>
+
+</Project>

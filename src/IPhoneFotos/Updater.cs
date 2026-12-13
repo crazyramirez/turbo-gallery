@@ -13,7 +13,11 @@ namespace IPhoneFotos;
 /// </summary>
 public sealed class Updater
 {
-    const string Repo = "crazyramirez/iphone-fotos", Asset = "iPhoneFotos.exe";
+    const string Repo = "crazyramirez/iphone-fotos";
+    /// <summary>El archivo de la release para este sistema: el .exe de Windows o el .zip con la app de Mac.</summary>
+    static string Asset => OperatingSystem.IsMacOS()
+        ? (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "iPhoneFotos-mac-arm64.zip" : "iPhoneFotos-mac-x64.zip")
+        : "iPhoneFotos.exe";
     public static readonly string Dir = Path.Combine(Store.Root, "update");
     static readonly string PendingFile = Path.Combine(Dir, "pending.json");
 
@@ -88,7 +92,13 @@ public sealed class Updater
             JsonElement? asset = null;
             foreach (var a in r.GetProperty("assets").EnumerateArray())
                 if (a.GetProperty("name").GetString() == Asset) asset = a;
-            if (asset == null) throw new Exception("la release no trae " + Asset);
+            if (asset == null)
+            {
+                // La versión de este sistema aún se está compilando (Actions): se mira más tarde.
+                Store.Log($"actualización: v{Latest} aún sin {Asset}");
+                State = "none"; Latest = Current.ToString(3); Send();
+                return;
+            }
             string url = asset.Value.GetProperty("browser_download_url").GetString()!;
             // El SHA-256 que calcula GitHub del archivo subido (o, si no lo da, el de las notas).
             string? want = asset.Value.TryGetProperty("digest", out var d) && d.GetString() is string dg && dg.StartsWith("sha256:") ? dg[7..] : null;
@@ -102,7 +112,7 @@ public sealed class Updater
             Store.Log($"actualización: bajando v{Latest}");
             State = "downloading"; Pct = 0; Send();
             Directory.CreateDirectory(Dir);
-            string dest = Path.Combine(Dir, $"iPhoneFotos-{Latest}.exe"), tmp = dest + ".part";
+            string dest = Path.Combine(Dir, $"iPhoneFotos-{Latest}{Path.GetExtension(Asset)}"), tmp = dest + ".part";
             using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
             {
                 resp.EnsureSuccessStatusCode();
@@ -121,8 +131,11 @@ public sealed class Updater
             }
             string sha = Sha(tmp);
             if (!sha.Equals(want, StringComparison.OrdinalIgnoreCase)) { File.Delete(tmp); throw new Exception("el SHA-256 del archivo bajado no coincide"); }
-            var fv = FileVersionInfo.GetVersionInfo(tmp).ProductVersion?.Split('+')[0];
-            if (!Version.TryParse(fv, out var got2) || got2 != latest) { File.Delete(tmp); throw new Exception($"el archivo dice ser la versión {fv}"); }
+            if (OperatingSystem.IsWindows())
+            {
+                var fv = FileVersionInfo.GetVersionInfo(tmp).ProductVersion?.Split('+')[0];
+                if (!Version.TryParse(fv, out var got2) || got2 != latest) { File.Delete(tmp); throw new Exception($"el archivo dice ser la versión {fv}"); }
+            }
             File.Move(tmp, dest, true);
             File.WriteAllText(PendingFile, JsonSerializer.Serialize(new PendingInfo(Latest, dest, sha, Notes)));
             Store.Log($"actualización: v{Latest} lista ({sha})");
@@ -144,6 +157,7 @@ public sealed class Updater
         var p = Pending();
         var exe = Environment.ProcessPath;
         if (p == null || exe == null) return false;
+        if (OperatingSystem.IsMacOS()) return InstallMac(p, exe, args);
         string old = exe + ".old";
         try
         {
@@ -166,6 +180,56 @@ public sealed class Updater
         }
     }
 
+    /// <summary>.app en la que corre este proceso (…/iPhone Fotos.app/Contents/MacOS/iPhoneFotos).</summary>
+    static string? MacBundle(string exe)
+    {
+        var d = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(exe)));
+        return d != null && d.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ? d : null;
+    }
+
+    static int Run(string file, params string[] args)
+    {
+        var psi = new ProcessStartInfo(file) { UseShellExecute = false };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var pr = Process.Start(psi)!;
+        pr.WaitForExit(120000);
+        return pr.ExitCode;
+    }
+
+    /// <summary>Mac: descomprime la .app nueva, la pone en el sitio de la actual (que pasa a .old) y la abre.</summary>
+    static bool InstallMac(PendingInfo p, string exe, string[] args)
+    {
+        var bundle = MacBundle(exe);
+        if (bundle == null) return false;
+        string work = Path.Combine(Dir, "new"), old = bundle + ".old";
+        try
+        {
+            if (Directory.Exists(work)) Directory.Delete(work, true);
+            Directory.CreateDirectory(work);
+            if (Run("/usr/bin/ditto", "-x", "-k", p.Path, work) != 0) throw new Exception("no se pudo descomprimir");
+            var app = Directory.GetDirectories(work, "*.app").FirstOrDefault() ?? throw new Exception("el zip no trae la app");
+            Run("/usr/bin/xattr", "-dr", "com.apple.quarantine", app);
+            if (Directory.Exists(old)) Directory.Delete(old, true);
+            Directory.Move(bundle, old);   // macOS deja mover la app en marcha
+            try { Directory.Move(app, bundle); }
+            catch { Directory.Move(old, bundle); throw; }
+            var open = new List<string> { "-n", bundle, "--args" };
+            open.AddRange(args);
+            open.Add("--updated");
+            open.Add(Environment.ProcessId.ToString());
+            var psi = new ProcessStartInfo("/usr/bin/open") { UseShellExecute = false };
+            foreach (var a in open) psi.ArgumentList.Add(a);
+            Process.Start(psi);
+            Store.Log($"actualización: instalada v{p.Version}, se relanza");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Store.Log("actualización: no se pudo instalar: " + ex.Message);
+            return false;
+        }
+    }
+
     /// <summary>Al arrancar: espera a que cierre la versión anterior y limpia lo que dejó.</summary>
     public static string[] AfterUpdate(string[] args)
     {
@@ -174,7 +238,9 @@ public sealed class Updater
         if (i + 1 < args.Length && int.TryParse(args[i + 1], out int pid))
             try { Process.GetProcessById(pid).WaitForExit(15000); } catch { }
         var exe = Environment.ProcessPath;
-        if (exe != null) for (int k = 0; k < 20; k++) { try { File.Delete(exe + ".old"); break; } catch { Thread.Sleep(250); } }
+        if (exe != null && OperatingSystem.IsMacOS() && MacBundle(exe) is string b)
+            try { if (Directory.Exists(b + ".old")) Directory.Delete(b + ".old", true); } catch { }
+        else if (exe != null) for (int k = 0; k < 20; k++) { try { File.Delete(exe + ".old"); break; } catch { Thread.Sleep(250); } }
         Clean();
         return args.Where((_, k) => k != i && k != i + 1).ToArray();
     }

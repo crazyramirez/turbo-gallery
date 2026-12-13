@@ -331,6 +331,10 @@ public sealed partial class DeviceService : IDisposable
     {
         if (Environment.TickCount64 - lastUsbCheck < 3000) return lastUsbState;
         lastUsbCheck = Environment.TickCount64;
+#if MAC
+        // En el Mac no hay WPD: si usbmuxd ve el iPhone pero no deja abrirlo, está bloqueado o sin «Confiar».
+        try { return lastUsbState = IPhoneFotos.Apple.Usbmux.ListDevices().Count > 0 ? 1 : 0; } catch { return lastUsbState = 0; }
+#else
         bool problem = false, present = false;
         try
         {
@@ -346,6 +350,7 @@ public sealed partial class DeviceService : IDisposable
         catch (Exception ex) { Store.Log("wmi: " + ex.Message); }
         lastUsbProblem = problem;
         return lastUsbState = problem ? 2 : present ? 1 : 0;
+#endif
     }
 
     static MediaDirectoryInfo? FindDcim(MediaDevice d)
@@ -1065,7 +1070,7 @@ public sealed partial class DeviceService : IDisposable
                     servedName = it.Id + "_ic.jpg";
                     served = Path.Combine(Store.Preview, servedName);
                     File.WriteAllBytes(served, afc.ReadRange(it.ThumbPath, 0, 4 << 20));
-                    post(new { type = "preview", id, url = "https://app.local/preview/" + servedName, path = served, kind = "p", cloud = true });
+                    post(new { type = "preview", id, url = "preview/" + servedName, path = served, kind = "p", cloud = true });
                     return true;
                 }
                 else
@@ -1078,7 +1083,7 @@ public sealed partial class DeviceService : IDisposable
                 else File.Copy(src, served, true);
                 if (src.StartsWith(Store.Preview, StringComparison.OrdinalIgnoreCase) && src != served) TryDelete(src);
             }
-            post(new { type = "preview", id, url = "https://app.local/preview/" + servedName, path = served, kind = it.Kind });
+            post(new { type = "preview", id, url = "preview/" + servedName, path = served, kind = it.Kind });
             TrimPreviewDir();
         }
         catch (Exception ex) when (!IsGone(ex))

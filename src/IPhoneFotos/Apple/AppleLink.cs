@@ -17,6 +17,13 @@ public static class Usbmux
 
     static Socket Open()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            // macOS (y Linux): usbmuxd escucha en un socket local.
+            var u = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            u.Connect(new UnixDomainSocketEndPoint("/var/run/usbmuxd"));
+            return u;
+        }
         var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         s.Connect("127.0.0.1", 27015);
         return s;

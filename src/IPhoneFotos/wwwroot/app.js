@@ -6,13 +6,33 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const icon = (id) => `<svg><use href="#${id}"/></svg>`;
 
 const webview = window.chrome && window.chrome.webview;
+// Mac: la ventana nativa (Photino/WKWebView) habla con texto por window.external.
+const photino = !webview && window.external && typeof window.external.sendMessage === 'function';
+const thumbUrl = (id, hq) => `thumbs/${id}${hq ? '_hq' : ''}.jpg`;
 const api = webview
   ? {
       send: (type, data = {}) => webview.postMessage({ type, ...data }),
       on: (fn) => webview.addEventListener('message', (e) => fn(e.data)),
-      thumbUrl: (id, hq) => `https://app.local/thumbs/${id}${hq ? '_hq' : ''}.jpg`,
+      thumbUrl,
+    }
+  : photino
+  ? {
+      send: (type, data = {}) => window.external.sendMessage(JSON.stringify({ type, ...data })),
+      on: (fn) => window.external.receiveMessage((s) => fn(JSON.parse(s))),
+      thumbUrl,
     }
   : window.MockBackend.create();
+/** Sistema del backend ('win' o 'mac'): cambia algunos textos y opciones. */
+let PLATFORM = 'win';
+const isMac = () => PLATFORM === 'mac';
+const openWith = () => (isMac() ? 'Abrir con la app del Mac' : 'Abrir con Windows');
+function applyPlatform(p) {
+  PLATFORM = p || 'win';
+  document.documentElement.dataset.os = PLATFORM;
+  $('#lbOpen span').textContent = openWith();
+  const od = $('#setOpenDone').closest('.row-switch').querySelector('small');
+  od.textContent = isMac() ? 'Muestra las fotos en el Finder' : 'Muestra las fotos en el Explorador';
+}
 
 // ---------------- formato ----------------
 const nf = new Intl.NumberFormat('es-ES');
@@ -718,8 +738,8 @@ function updateEmpty() {
   if (!isConnected() && S.map.size) { /* sin iPhone: se ven las de iCloud */ if (!S.view.length) { over = true; html = `<div class="card"><h1>Nada en este rango</h1><p>Prueba con un rango más amplio.</p></div>`; } }
   else if (!st) html = `<div class="card"><div class="spinner"></div><p style="margin-top:16px">Buscando tu iPhone…</p></div>`;
   else if (st === 'none') html = `<div class="card">${phoneArt('<span class="pulse-ring"></span><span class="pulse-ring b"></span>')}<h1>Conecta tu iPhone</h1><p>En cuanto lo enchufes aparecerán aquí tus fotos y vídeos.</p>
-    <div class="steps"><div class="step"><b>1</b><span>Conéctalo a este PC con el cable USB.</span></div><div class="step"><b>2</b><span>Desbloquéalo con tu código o Face ID.</span></div><div class="step"><b>3</b><span>Si pregunta <b style="all:unset;font-weight:600;color:#fff">«¿Confiar en este ordenador?»</b>, pulsa Confiar.</span></div></div>
-    <div class="note">¿No lo detecta? Instala la app gratuita <b>Dispositivos Apple</b> (o iTunes) desde Microsoft Store y prueba otro cable o puerto USB.</div></div>`;
+    <div class="steps"><div class="step"><b>1</b><span>Conéctalo a ${isMac() ? 'este Mac' : 'este PC'} con el cable USB.</span></div><div class="step"><b>2</b><span>Desbloquéalo con tu código o Face ID.</span></div><div class="step"><b>3</b><span>Si pregunta <b style="all:unset;font-weight:600;color:#fff">«¿Confiar en este ordenador?»</b>, pulsa Confiar.</span></div></div>
+    <div class="note">${isMac() ? '¿No lo detecta? Prueba otro cable o puerto USB, y comprueba que aparece en el Finder.' : '¿No lo detecta? Instala la app gratuita <b>Dispositivos Apple</b> (o iTunes) desde Microsoft Store y prueba otro cable o puerto USB.'}</div></div>`;
   else if (st === 'driver') html = `<div class="card">${phoneArt()}<h1>Windows no consigue abrir el iPhone</h1><p>El iPhone está enchufado, pero el controlador de Apple no arranca (pasa a veces al conectarlo bloqueado o si el cable da un tirón).</p>
     <div class="steps"><div class="step"><b>1</b><span>Desenchufa el cable del iPhone.</span></div><div class="step"><b>2</b><span>Desbloquéalo y déjalo en la pantalla de inicio.</span></div><div class="step"><b>3</b><span>Vuelve a enchufarlo, mejor directo al PC (sin hub). Si pregunta, pulsa Confiar.</span></div></div>
     <div class="note">Si sigue igual: reinicia el iPhone o prueba otro cable o puerto USB.</div></div>`;
@@ -784,7 +804,7 @@ function updateHeader() {
     }
     if (s.state === 'locked') bits.push('Esperando permiso');
     else if (s.lastSync) bits.push(`Última descarga ${ago(s.lastSync)}`);
-    else if (connected) bits.push('Primera vez en este PC');
+    else if (connected) bits.push(isMac() ? 'Primera vez en este Mac' : 'Primera vez en este PC');
     sub = bits.join('<span style="opacity:.4">·</span>');
   }
   $('#devSub').innerHTML = sub;
@@ -930,7 +950,7 @@ lbVid.addEventListener('error', () => {
   if (!lbVid.getAttribute('src')) return;
   setLbLoad(null); lbVid.hidden = true;
   const e = $('#lbErr'); e.hidden = false;
-  e.innerHTML = 'Este vídeo no se puede reproducir aquí (probablemente HEVC).<br><button class="pill" style="margin-top:12px" id="lbErrOpen">' + icon('i-open') + '<span>Abrir con Windows</span></button>';
+  e.innerHTML = 'Este vídeo no se puede reproducir aquí (probablemente HEVC).<br><button class="pill" style="margin-top:12px" id="lbErrOpen">' + icon('i-open') + '<span>' + openWith() + '</span></button>';
   $('#lbErrOpen').onclick = () => LB.ready && api.send('openPath', { path: LB.ready });
 });
 $('#lbStage').addEventListener('click', (e) => { if (e.target === $('#lbStage') || e.target === lbThumb) closeLb(); });
@@ -973,6 +993,7 @@ api.on((m) => {
     case 'update': showUpdate(m); break;
     case 'init':
       Object.assign(S.settings, m.settings || {});
+      applyPlatform(m.platform);
       $('#version').textContent = `iPhone Fotos · versión ${m.version || ''}`;
       $('#appVer').textContent = m.version ? 'v' + m.version : '';
       syncControls(); schedule('counts'); schedule('filter'); updateHeader();

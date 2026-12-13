@@ -77,7 +77,7 @@ public sealed partial class DeviceService
     /// </summary>
     void StartAppleService()
     {
-        if (Environment.TickCount64 - appleStartTry < 60000) return;
+        if (!OperatingSystem.IsWindows() || Environment.TickCount64 - appleStartTry < 60000) return;
         appleStartTry = Environment.TickCount64;
         const string script =
             "foreach ($n in 'AppleInc.iTunes','AppleInc.AppleDevices') { $p = Get-AppxPackage $n -EA SilentlyContinue | Select -First 1; " +

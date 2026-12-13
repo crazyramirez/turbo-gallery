@@ -1,0 +1,6 @@
+<Project>
+  <!-- Versión común de la app de Windows y la de Mac (el actualizador la compara con la última release). -->
+  <PropertyGroup>
+    <Version>1.5.0</Version>
+  </PropertyGroup>
+</Project>

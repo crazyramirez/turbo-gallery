@@ -634,3 +634,6 @@ html[data-mode=light] .lb { --text: #f5f5f7; --text2: #d2d3d8; --muted: #9a9ca3;
 .upd-item { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); margin-bottom: 4px; }
 .upd-item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .upd-box .primary { height: 30px; padding: 0 14px; font-size: 13px; border-radius: 8px; }
+
+/* Mac: lo que solo tiene sentido en Windows */
+html[data-os=mac] .win-only { display: none !important; }
