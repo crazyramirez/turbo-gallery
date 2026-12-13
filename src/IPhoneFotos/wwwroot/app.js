@@ -890,10 +890,10 @@ $('#icloudGet').addEventListener('click', () => api.send('getICloud'));
 function updateCloudUi() {
   const c = S.cloud;
   $('#icloudInfo').textContent = c.state === 'off' ? 'Desactivado'
-    : c.state === 'missing' ? 'No encontrado. Instala iCloud para Windows, entra con tu Apple ID y activa Fotos.'
+    : c.state === 'missing' ? 'No está en este PC (no hace falta: lo de iCloud se baja con tu cuenta de iCloud).'
     : c.state === 'scanning' ? `Leyendo ${c.dir}…`
     : `${nf.format(c.n || 0)} fotos y vídeos · ${c.dir}`;
-  $('#icloudGet').hidden = c.state !== 'missing';
+  $('#icloudGet').hidden = true;
 }
 $('#setLive').addEventListener('change', (e) => { S.settings.live = e.target.checked; save(); schedule('filter'); });
 $('#setAuto').addEventListener('change', (e) => { S.settings.autoStart = e.target.checked; save(); toast(e.target.checked ? 'Se abrirá sola cuando conectes el iPhone.' : 'Ya no se abrirá sola al conectar el iPhone.'); });

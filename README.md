@@ -44,7 +44,7 @@ La app se queda junto al reloj y **se abre sola al conectar el iPhone** (se pued
 - **Lectura directa del iPhone.** Con el servicio de Apple instalado y el iPhone en «Confiar», la app lee la carpeta de fotos directamente: la lista completa sale en segundos (unas 22.000 fotos en 50 s la primera vez y 0,3 s las siguientes). Si no, usa la vía de Windows.
 - **Miniaturas al instante.** Vienen hechas y giradas por el propio iPhone, varias a la vez, empezando por el centro de la pantalla y siguiendo hacia donde te mueves. Se guardan en caché.
 - **Rangos con contador:** 24 h, 48 h, 1 y 2 semanas, 1, 3, 6 y 12 meses, todo, fechas a medida y «Desde la última descarga». Filtros por fotos, vídeos y capturas, y **Solo las no descargadas**.
-- **Toda tu fototeca, también lo que está solo en iCloud.** Con el canal directo la app lee la base de datos de Fotos del iPhone y muestra todas tus fotos y vídeos (unas 49.000 en unos 8 s la primera vez, al instante las siguientes). Lo que ya no está en el teléfono lleva una nube y **se descarga igual que lo demás**: con el mismo botón, a la misma carpeta y con el original completo (y la versión editada, si la retocaste), que la app pide a Fotos de iCloud. La primera vez te pide iniciar sesión en iCloud dentro de la app (página de Apple) y la descarga empieza sola en cuanto entras. En el visor se ven a 2048 px. (En Mac, de momento, lo de iCloud se ve pero no se descarga.)
+- **Toda tu fototeca, también lo que está solo en iCloud.** Con el canal directo la app lee la base de datos de Fotos del iPhone y muestra todas tus fotos y vídeos (unas 49.000 en unos 8 s la primera vez, al instante las siguientes). Lo que ya no está en el teléfono lleva una nube y **se descarga igual que lo demás**: con el mismo botón, a la misma carpeta y con el original completo (y la versión editada, si la retocaste), que la app pide a Fotos de iCloud. La primera vez te pide iniciar sesión en iCloud dentro de la app (página de Apple) y la descarga empieza sola en cuanto entras. En el visor se ven a 2048 px. En **Ajustes › Cuenta de iCloud** ves con qué cuenta estás y puedes iniciar o cerrar la sesión. Igual en Windows y en Mac, sin necesitar iCloud para Windows.
 - **Se actualiza sola** desde las releases de GitHub: baja la versión nueva, comprueba su SHA-256 y se pone al volver a abrirla (o al pulsar «Reiniciar y actualizar»). Se puede apagar en Ajustes.
 - **Favoritas:** las fotos marcadas con el corazón en la app Fotos del iPhone llevan un corazón en la miniatura, y hay un filtro **Favoritas**.
 - **Modo claro, oscuro o automático** (sigue a Windows), elegible en Ajustes.
@@ -54,7 +54,7 @@ La app se queda junto al reloj y **se abre sola al conectar el iPhone** (se pued
 - **No duplica:** recuerda lo descargado de cada iPhone (aunque muevas las fotos de carpeta) y salta lo que ya está en el destino.
 - **Cada iPhone recuerda su carpeta** de guardado, su última descarga y su estado.
 - **Live Photos** (vídeo junto a la foto, opcional) y **fotos editadas** en el iPhone: se ve una sola, la editada, y si quieres se guarda también la original.
-- **Carpeta de iCloud para Windows:** si la usas, sus fotos aparecen en la misma cuadrícula.
+- **Carpeta de iCloud para Windows (opcional):** si ya usas esa app, sus fotos aparecen en la misma cuadrícula. No hace falta para bajar de iCloud.
 - Carpetas por año/mes/día, nombre original o por fecha, HEIC original, JPG o los dos.
 
 ### Privacidad
@@ -82,7 +82,7 @@ The app lives in the system tray and **opens by itself when the iPhone is plugge
 - **Direct iPhone access.** With Apple's service installed and the iPhone trusted, the app reads the camera roll directly: the full list appears in seconds (about 22,000 photos in 50 s the first time, 0.3 s afterwards). Otherwise it falls back to Windows' own (WPD) access.
 - **Instant thumbnails.** Pre-rendered and correctly rotated by the iPhone itself, fetched in parallel, starting from the centre of the screen and following the scroll direction. Cached on disk.
 - **Ranges with counts:** 24 h, 48 h, 1 and 2 weeks, 1, 3, 6 and 12 months, all, custom dates and "since last download". Filters for photos, videos and screenshots, plus **only not yet downloaded**.
-- **Your whole library, including iCloud-only items.** Over the direct channel the app reads the iPhone's Photos database and lists every photo and video (about 49,000 in ~8 s the first time, instantly afterwards). Items no longer on the phone carry a cloud badge and **download like everything else**: same button, same folder, full original (plus the edited version if you edited it), fetched from iCloud Photos. The first time, the app asks you to sign in to iCloud inside the app (Apple's page) and the download starts as soon as you do. The viewer shows them at 2048 px. (On the Mac, iCloud-only items can be browsed but not downloaded yet.)
+- **Your whole library, including iCloud-only items.** Over the direct channel the app reads the iPhone's Photos database and lists every photo and video (about 49,000 in ~8 s the first time, instantly afterwards). Items no longer on the phone carry a cloud badge and **download like everything else**: same button, same folder, full original (plus the edited version if you edited it), fetched from iCloud Photos. The first time, the app asks you to sign in to iCloud inside the app (Apple's page) and the download starts as soon as you do. The viewer shows them at 2048 px. **Settings › Cuenta de iCloud** shows the signed-in account and lets you sign in or out. Same on Windows and Mac; iCloud for Windows is not needed.
 - **Updates itself** from GitHub releases: downloads the new version, checks its SHA-256 and installs it the next time it opens (or when you click «Reiniciar y actualizar»). Can be turned off in Settings.
 - **Favorites:** photos hearted in the iPhone Photos app show a heart on the thumbnail, plus a **Favoritas** filter.
 - **Light, dark or automatic appearance** (follows Windows), set in Settings.
@@ -92,7 +92,7 @@ The app lives in the system tray and **opens by itself when the iPhone is plugge
 - **No duplicates:** remembers what was downloaded from each iPhone (even if you move the files) and skips what is already in the destination.
 - **Each iPhone remembers its own destination folder**, last download and status.
 - **Live Photos** (video next to the photo, optional) and **photos edited on the iPhone**: only the edited one is shown, optionally saving the original too.
-- **iCloud for Windows folder:** if you use it, its photos show up in the same grid.
+- **iCloud for Windows folder (optional):** if you already use that app, its photos show up in the same grid. Not needed to download from iCloud.
 - Folders by year/month/day, original or date-based names, original HEIC, JPG or both.
 
 ### Privacy
@@ -111,7 +111,7 @@ Everything happens on your computer. The app sends no data anywhere. It only goe
   - `Apple/PhoneLibrary.cs` / `Apple/RemoteSqlite.cs`: the whole library from the iPhone's Photos.sqlite, read over AFC (read-only B-tree reader with WAL).
   - `ICloudView.cs` / `ICloudSession.cs` / `DeviceService.ICloud.cs`: iCloud sign-in inside the app; originals of iCloud-only items are looked up by their iCloud asset id and downloaded like the rest.
   - `Updater.cs`: updates from GitHub releases (SHA-256 checked).
-- `src/IPhoneFotos.Mac`: macOS app (Photino/WKWebView) that links the same engine and UI; built by `.github/workflows/mac.yml` (arm64 + x64 `.app`, ad-hoc signed) and attached to each release.
+- `src/IPhoneFotos.Mac`: macOS app (Photino/WKWebView) that links the same engine and UI, plus `Helper/iCloudHelper.swift` (iCloud sign-in window and menu bar icon); built by `.github/workflows/mac.yml` (arm64 + x64 `.app`, ad-hoc signed) and attached to each release.
   - `MainForm.cs`: window, tray icon, start with Windows (`HKCU\…\Run`, `--tray`), bridge to the UI.
 - Try the UI without an iPhone: `python -m http.server -d src/IPhoneFotos/wwwroot` (mock data in `mock.js`; supports `?state=none|locked|empty`, `?n=5000`, `?fast=1`).
 - Live-edit the UI inside the real app: set `IPHONEFOTOS_WEB=<path to wwwroot>` (also enables F12 dev tools).
